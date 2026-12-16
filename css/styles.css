@@ -8,6 +8,7 @@
   --map-bg:#E9EFF2; --map-loop:#8DBF3A;
   --who0:#0F7C8C; --who1:#7A45C4; --who2:#C23A78; --who3:#3F7F18; --who4:#2C66C9; --who5:#8A5A1C;   /* 함께 짜기 사람 색 (참여 순서) */
   --pin-look:#1A73E8;
+  --pin-ink:#FFFFFF; --pin-gray:#5A6775; --pin-stay:#1D7F47;   /* 구글 지도 하루 겹쳐 보기 점(gmap.js drawDay) — 지도 위라 라이트·다크 같은 색 */
   --pin-eat:#0F7C8C;    /* 구글 지도 시트 '가족 식당' 핀(gmap.js PIN.eat) — 지도 위라 라이트·다크 같은 색 */   /* 구글 지도 시트 '지금 보는 곳' 핀(gmap.js) — 지도 위라 라이트·다크 같은 색 */
   --f-display:"Do Hyeon","IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
   --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
@@ -717,6 +718,46 @@ html[data-size="big"] .bar .prevbtn .pvt, html[data-size="bigger"] .bar .prevbtn
 .mslegend i{display:inline-block; width:12px; height:12px; border-radius:50%}
 .mslegend .lg-must{background:var(--warn); width:14px; height:14px}
 .mslegend .lg-on{background:var(--accent)}
+.mslegend .lg-stop{background:var(--accent); border:2px solid var(--pin-ink); box-shadow:0 0 0 1px var(--muted)}
+.mapsheet:not(.dayview) .lgday, .mapsheet:not(.dayview) .dvhead, .mapsheet:not(.dayview) .dvnav{display:none}
+.mapsheet.dayview .mstitle, .mapsheet.dayview .mslegend > span{display:none}
+.mapsheet.dayview .msinfo{max-height:34vh}
+.mapsheet.dayview .mslegend{padding-top:6px}
+.dvnote{margin:0 0 6px; font-size:var(--fs-sm); color:var(--muted)}   /* 하루 겹쳐 보기 (gmap.js drawDay·dayHead·dayInfo) */
+.mapsheet.dayview .lgstd, .mapsheet.dayview .msfilter, .mapsheet.dayview .mssearch{display:none}
+.dvband{display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:4px 10px; padding:10px 12px; border-radius:14px; background:var(--ink); color:var(--paper)}
+.dvbadge{background:var(--dc); color:var(--pin-ink); border-radius:8px; padding:3px 8px; font:700 var(--fs-sm)/1.3 var(--f-body); white-space:nowrap}
+.dvtitle{font:400 18px/1.25 var(--f-display); min-width:0; overflow-wrap:anywhere}
+.dvpage{display:flex; flex-direction:column; align-items:flex-end; font:700 var(--fs-sm)/1.2 var(--f-mono); white-space:nowrap}
+.dvpage small{font:400 var(--fs-xs)/1.2 var(--f-body); opacity:.85}
+.dvnav{display:flex; gap:8px; flex:1; justify-content:flex-start}
+.dvlist{list-style:none; margin:0 0 8px; padding:6px; border:1px solid var(--rule); border-radius:12px; background:var(--surface)}
+.dvrow{display:grid; grid-template-columns:auto auto 1fr; align-items:start; gap:2px 10px; padding:8px 6px; border-radius:10px; min-height:var(--tap)}
+.dvrow[role=button]{cursor:pointer}
+.dvrow + .dvrow{border-top:1px solid var(--rule)}
+.dvrow.fixed{background:var(--accent-soft)}
+.dvlb{width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font:700 var(--fs-sm)/1 var(--f-mono);
+  background:var(--dc, var(--rule)); color:var(--pin-ink); border:2px solid var(--pin-ink); box-shadow:0 0 0 1px var(--pin-gray)}
+.dvrow:not([role=button]) .dvlb{background:none; border:0; box-shadow:none}
+.dvwhen{font:700 var(--fs-sm)/1.5 var(--f-body); color:var(--ink); white-space:nowrap; padding-top:6px}
+.dvwhat{display:flex; flex-direction:column; min-width:0; padding-top:5px}
+.dvwhat b{font-size:var(--fs-base); overflow-wrap:anywhere}
+.dvwhat small{font-size:var(--fs-sm); color:var(--muted); overflow-wrap:anywhere}
+.dvfix{grid-column:3; justify-self:start; font:700 var(--fs-xs)/1.4 var(--f-body); font-style:normal; color:var(--accent-ink)}
+.gmk.base{border-radius:9px}
+/* 하루 순서·시작 시각 정하기 (v0.96.0, views.js ordCtl) */
+.ordctl{display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin-top:6px}
+.ordctl .ghost.small{min-width:var(--tap); min-height:var(--tap)}
+.ordctl .link{min-height:var(--tap)}
+.ordctl label{display:inline-flex; align-items:center; gap:6px; font-size:var(--fs-sm); color:var(--muted)}
+.ordctl input[type=time]{min-height:var(--tap); padding:6px 8px; border:1.5px solid var(--rule); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit}
+.ordhint{margin:6px 0}
+.gmk{min-width:32px; height:32px; padding:0 5px; border-radius:16px; display:flex; align-items:center; justify-content:center; background:var(--pin-gray); color:var(--pin-ink);
+  font:700 var(--fs-sm)/1 var(--f-mono); border:2px solid var(--pin-ink); box-shadow:0 0 0 1px var(--pin-gray); white-space:nowrap}
+.gmk.main{min-width:40px; height:40px; border-radius:20px; border-width:3px; position:relative}
+.gmk.main::after{content:'★'; position:absolute; top:-9px; right:-9px; font-size:var(--fs-sm); color:var(--warn); text-shadow:0 0 2px var(--pin-ink), 0 0 2px var(--pin-ink)}
+.gmk.near{height:24px; min-width:24px; border-radius:12px; font-size:var(--fs-xs); opacity:.92}
+.gmk.hotel{background:var(--pin-stay); border-radius:7px}
 .mslegend .lg-rec{background:var(--surface); border:2px solid var(--muted); width:10px; height:10px}
 .mslegend .lg-hotel{background:var(--good)}
 .mslegend .lg-look{background:var(--pin-look)}

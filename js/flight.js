@@ -9,11 +9,11 @@ export const EARLY = 150;               // 국제선 출발 2시간 30분 전 �
 export const BAG_PICKUP = 30;           // 마지막 날 숙소에 들러 짐 찾기
 export const NIGHT_DEP = 5 * 60;         // 자정~새벽 5시 전 출발은 '마지막 날 밤' 비행기: 오는 날(s.end)은 비행기 날짜 전날, 그날 밤 숙소에서 나섬
 export const AIRPORTS = {
-  tokyo:[{ code:'NRT', name:'나리타 공항', min:80 }, { code:'HND', name:'하네다 공항', min:40 }],
-  hksz:[{ code:'HKG', name:'홍콩 국제공항', min:{ hk:50, sz:120 } },
+  tokyo:[{ code:'NRT', name:'나리타 공항', min:80, lat:35.7720, lng:140.3929 }, { code:'HND', name:'하네다 공항', min:40, lat:35.5494, lng:139.7798 }],   // lat·lng: 구글 지도 하루 겹쳐 보기의 공항 점(대략, 여객 터미널 쪽)
+  hksz:[{ code:'HKG', name:'홍콩 국제공항', min:{ hk:50, sz:120 }, lat:22.3134, lng:113.9145 },
     // SZX: 선전 바오안 공항 '국제선 출발' 안내(url, 2026-12-16 확인) — 국제·지역 노선은 출발 3~4시간 전 도착 권장(rec: 짧은 쪽 3시간), 국제선 체크인 D·E 구역,
     //   카운터 마감(close, 항공사 코드별 분, '' 그 밖): 중국남방 40·말레이시아·에미레이트·대한항공 60·그 밖 45분. 터미널 T3은 이 공항의 여객 터미널(안내 본문에는 없음)
-    { code:'SZX', name:'선전 바오안 공항', min:{ hk:130, sz:50 }, term:'T3', rec:180, recText:'공항 안내: 국제선은 출발 3~4시간 전 도착', desk:'국제선 체크인 D·E 구역', close:{ CZ:40, MH:60, EK:60, KE:60, '':45 },
+    { code:'SZX', name:'선전 바오안 공항', min:{ hk:130, sz:50 }, term:'T3', lat:22.6393, lng:113.8107, rec:180, recText:'공항 안내: 국제선은 출발 3~4시간 전 도착', desk:'국제선 체크인 D·E 구역', close:{ CZ:40, MH:60, EK:60, KE:60, '':45 },
       url:'https://www.szairport.com/szairport/gjcfzy/202008/13aa8ef8c455432b929e5e825b8ff1ca.shtml' }]   // 다른 도시로 가면 국경 포함
 };
 

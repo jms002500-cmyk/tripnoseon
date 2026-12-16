@@ -1,7 +1,7 @@
 // 계산만 하는 순수 함수 모음 (DOM을 건드리지 않음 → tests/에서 바로 테스트 가능)
 import { AREAS, PLACES, PACE, WD, REGION, disneyArea, cityOfArea, CITY_KO, EVENTS, EATS } from './data.js';
 import { ratesOf } from './ledger.js';
-import { arriveInfo, departInfo, capBetween, retFlight } from './flight.js';
+import { arriveInfo, departInfo, capBetween, retFlight, toMin } from './flight.js';
 import { legOverride } from './moves.js';
 import { bestPrice } from './prices.js';
 import { bagCapCut, bagFirst } from './bags.js';
@@ -491,8 +491,46 @@ export function plan(s){
       : blockedByCity ? `${CITY_KO[placeCity(p)] || '그 도시'}에서 자는 날에 시간이 없어요${blockedByClosed ? '(휴무일 포함)' : ''}. 다른 날로 옮기면 국경을 오가야 해요`
       : blockedByClosed ? '남은 날짜가 휴무일이에요' : '시간이 모자라요' });
   });
-  res.forEach(d => { d.items = orderDay(d.items, d.start || d.from, dayStartH(d), crossOf(d)); });   // 야시장·야경은 그날 맨 뒤, 식당은 점심·저녁 자리, 국경 넘는 날은 떠나는 도시 먼저
+  res.forEach(d => { d.items = orderDay(d.items, d.start || d.from, dayStartH(d), crossOf(d)); d.items = applyOrder(s, d, dayStartH(d)); });   // 야시장·야경은 그날 맨 뒤, 식당은 점심·저녁 자리, 국경 넘는 날은 떠나는 도시 먼저
   return { days:res, unassigned, hotel };
+}
+
+// 손으로 정한 하루 순서·시작 시각 (v0.96.0, 2026-12-17 사용자 요청: "순서 바꾸기·시각 정하기도 넣어줘")
+//   s.dorder: { 'YYYY-MM-DD': [장소 id…] } 그날 순서를 손으로 정했으면 그대로(나중에 그날로 들어온 곳은 자동 순서대로 뒤에), d.manual = true
+//   s.ptime:  { 장소 id: 'HH:MM' } 그 시각에 시작(예약·입장 시각, ics.js dayTimes가 그 시각까지 기다리고 늦으면 late)
+//   순서를 손으로 안 정한 날은 시각 정한 곳을 그 시각 자리로 끼움: 나머지는 자동 순서대로 어림 시각(앞 곳 + 20분 이동)을 매겨 같이 줄 세움
+export const fixedMin = (s, p) => p && s.ptime ? toMin(s.ptime[p.id]) : null;
+export function applyOrder(s, d, t0 = 10){
+  const items = d.items || []; const man = (s.dorder || {})[d.key];
+  if(Array.isArray(man) && man.length){
+    const at = new Map(man.map((id, j) => [id, j])); const idx = new Map(items.map((p, j) => [p.id, j]));
+    const k = p => at.has(p.id) ? at.get(p.id) : man.length + idx.get(p.id);
+    d.manual = true; return items.slice().sort((a, b) => k(a) - k(b));
+  }
+  if(!items.some(p => fixedMin(s, p) != null)) return items;
+  const key = new Map(); let t = Math.round(t0 * 60);
+  items.forEach(p => { if(fixedMin(s, p) != null) return; if(lateOf(p) === 2 && t < LATE_AT[2]) t = LATE_AT[2]; key.set(p.id, t); t += Math.round((p.hours || 1) * 60) + 20; });
+  items.forEach(p => { const f = fixedMin(s, p); if(f != null) key.set(p.id, f); });
+  return items.map((p, j) => [p, j]).sort((a, b) => key.get(a[0].id) - key.get(b[0].id) || a[1] - b[1]).map(x => x[0]);
+}
+// 그날 순서에서 한 곳을 앞(-1)·뒤(+1)로: 지금 순서를 그날 손 순서(s.dorder)로 남기고, 그날 곳은 그날에 고정(s.assign)
+export function moveInDay(s, i, id, dir){
+  const P = plan(s); const d = P.days[i]; if(!d) return s;
+  const ids = d.items.map(p => p.id); const j = ids.indexOf(id); const k = j + dir;
+  if(j < 0 || k < 0 || k >= ids.length) return s;
+  [ids[j], ids[k]] = [ids[k], ids[j]];
+  s.dorder = Object.assign({}, s.dorder, { [d.key]:ids });
+  s.assign = Object.assign({}, s.assign); d.items.forEach(p => { s.assign[p.id] = i; });
+  return s;
+}
+// 시작 시각 정하기·지우기: 'HH:MM'이 아니면 지움. 정하면 그곳을 지금 날짜에 고정(하루 종일 곳은 fullDay가 이미 날짜)
+export function setPlaceTime(s, id, hm){
+  const o = Object.assign({}, s.ptime);
+  if(toMin(hm) == null){ delete o[id]; s.ptime = o; return s; }
+  o[id] = hm; s.ptime = o;
+  const P = plan(s); const d = P.days.find(x => x.items.some(p => p.id === id));
+  if(d) s.assign = Object.assign({}, s.assign, { [id]:d.i });
+  return s;
 }
 
 // 숙소 옮기는 날 짐 방법(s.bags)을 바꿀 때: 그날 다닐 시간·도시가 달라져 전체가 다시 묶이면, 다른 날 곳은 지금 날짜에 고정하고 그날 곳만 다시 놓음.

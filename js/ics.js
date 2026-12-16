@@ -6,7 +6,7 @@ import { DAY_START, dayEnd, hm, toMin, depMin, effFlight, hrText, departTimes } 
 import { movesOn, moveEnds, moveMin, howOf, legOf, isEmptyMove } from './moves.js';
 import { prepTasks } from './prep.js';
 import { flightDir, addDay } from './bookings.js';
-import { lateOf, LATE_AT } from './logic.js';
+import { lateOf, LATE_AT, fixedMin } from './logic.js';
 import { PACE } from './data.js';
 
 export const TZ_OFFSET = { tokyo:9, hksz:8 };   // 현지 시각 → UTC (두 곳 다 서머타임 없음)
@@ -27,12 +27,16 @@ export function homeTime(s, m){
 // 그날 장소마다 어림 시각 [{ p, start, end }] (분). 하루 종일 곳은 나서는 시각 ~ 하루 끝. 저녁 곳(logic.js lateOf)은 그 시각부터
 export function dayTimes(s, d){
   const base = PACE[s.pace].hours; let t = d.arrive ? d.arrive.ready : DAY_START + (d.lead || 0);   // 짐을 먼저 옮긴 날은 새 숙소에 닿은 뒤부터
-  if(d.full) return [{ p:d.full, start:t, end:Math.max(t + 60, dayEnd(base)) }];
+  if(d.full){ const fx = fixedMin(s, d.full); const st = fx != null ? fx : t; return [{ p:d.full, start:st, end:Math.max(st + 60, dayEnd(base)), ...(fx != null ? { fixed:fx } : {}) }]; }
   let prev = d.start || d.from; const out = [];
   (d.items || []).forEach(p => {
-    t += prev ? legMinutes(prev, p) : 0; if(lateOf(p) === 2 && t < LATE_AT[2]) t = LATE_AT[2];   // 야시장·야경은 저녁에 (그 사이 저녁 먹기). 해 질 녘 곳은 순서만 뒤로
+    t += prev ? legMinutes(prev, p) : 0;
+    // 시작 시각을 정한 곳(logic.js fixedMin, v0.96.0)은 그 시각까지 기다리고, 앞 일정 때문에 늦으면 late(분)
+    const fx = fixedMin(s, p); let late = 0;
+    if(fx != null){ if(t <= fx || (!out.length && !d.arrive)) t = fx; else late = t - fx; }   // 첫 곳이면 그 시각에 맞춰 숙소에서 일찍 나섬 (비행기로 닿는 날은 못 당김)
+    else if(lateOf(p) === 2 && t < LATE_AT[2]) t = LATE_AT[2];   // 야시장·야경은 저녁에 (그 사이 저녁 먹기). 해 질 녘 곳은 순서만 뒤로
     const end = t + Math.round(p.hours * 60);
-    out.push({ p, start:t, end }); t = end; prev = p;
+    out.push({ p, start:t, end, ...(fx != null ? { fixed:fx } : {}), ...(late ? { late } : {}) }); t = end; prev = p;
   });
   return out;
 }

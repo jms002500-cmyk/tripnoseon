@@ -1,6 +1,6 @@
 // 앱 진입점: 상태 저장/불러오기, 화면 그리기, 이벤트 처리
 import { AREAS, STEPS, DEFAULT, REGIONS, REGION, PLACES, EATS, loadRegion, cityOfArea } from './data.js';
-import { clone, buildDays, setTripDate, fullAssign, autoPickIds, allPlaces, plan, rebag, lockDay, unlockDay, keepLockedAssign, nightHotel, suggestSplit, splitNights, onlyCity, placeCity, pinPlan } from './logic.js';
+import { clone, buildDays, setTripDate, fullAssign, autoPickIds, allPlaces, plan, rebag, lockDay, unlockDay, keepLockedAssign, nightHotel, suggestSplit, splitNights, onlyCity, placeCity, pinPlan, moveInDay, setPlaceTime } from './logic.js';
 import { REPLIES, talkWords, pickVoice } from './asktalk.js';
 import { VIEWS, SHEET, ASKSHEET, NEARSHEET, DOCSHEET, numSay, pickSearch, vToday, vSafety, vRecord, vHelp, recordHead, moveCtx, wayWhere, idWipeCard, askOrderBox, askCartBar, askBigHtml, askTalkCur } from './views.js';
 import { DEST } from './guide.js';
@@ -23,7 +23,7 @@ import { BAG_WAYS } from './bags.js';
 import { flightDir, fsegsFill } from './bookings.js';
 import { pdfText, imageText } from './localread.js';
 import { applyBooking, applyAll, applyPlace, applyMove, PLACE_KINDS, bookingSpend, bookingSpendOf } from './bookings.js';
-import { planText } from './agenda.js';
+import { planText, dayAgenda } from './agenda.js';
 import { whereOf, tzOffset, HOME_TZ, HERE_FRESH } from './clock.js';
 import { catchUp, applyCatchUp } from './catchup.js';
 import { phaseOf, shouldAutoOpen, doneKey, tripClock, entryDate } from './today.js';
@@ -31,10 +31,10 @@ import { suggestPacking, bulkSuggestions, seedItems, customItems, PACK_GO, KEY_I
 import { swapPlan, undoSwap } from './rain.js';
 import { parseImport, toRow, rowToPlace, coordsFromUrl, nearTokyo, nearestArea, safeMapUrl, safeHttpsUrl, sharedPlace, stripShare, SHARE_KEYS, parseLines } from './gimport.js';
 import { geocode } from './geocode.js';
-import { openMap, closeMap, mapOpen, nearbyFood, refreshPlaces } from './gmap.js';
+import { openMap, closeMap, mapOpen, nearbyFood, refreshPlaces, refreshDay } from './gmap.js';
 import { mealSlots, foodKey } from './food.js';
 import { matchKnown, toCustom, staleGoogle, applyRefresh, toHotel, sameHotel, refreshHotel } from './gplace.js';
-import { setMain, pullToDay } from './daymain.js';
+import { setMain, pullToDay, dayLayer } from './daymain.js';
 import { vacantSearch, partyNote } from './rakuten.js';
 import { loadWeather, tripMonthDays, canForecast, ymd, wxStale, keepWeather } from './weather.js';
 import { loadFx, convert, addKrw } from './prices.js';
@@ -473,6 +473,7 @@ function render(){
   ensureFx();
   showKrw(s);
   hydrateThumbs();
+  if(mapOpen()) refreshDay();   // 구글 지도에 하루 겹쳐 보기가 열려 있으면 바뀐 일정으로 다시 그림 (gmap.js)
   layersSync();
 }
 
@@ -1073,11 +1074,17 @@ function act(a, v){
       s.nights = o; break; }
     case 'replan': {   // 확정한 날과 예약한 표로 정한 날(js/bookings.js applyPlace)은 남김
       s.assign = keepLockedAssign(s);
+      { const days = buildDays(s); const o = {}; Object.keys(s.dorder || {}).forEach(k => { const d = days.find(x => x.key === k); if(d && (s.dlock || {})[k]) o[k] = s.dorder[k]; }); s.dorder = o; }   // 확정한 날 순서만 남김
       bookings(s.vault).filter(it => PLACE_KINDS.includes(it.kind) && it.placeId).forEach(it => Object.assign(s, applyPlace(s, it).patch));
       break;
     }
     case 'dlock': lockDay(s, +v); toast(`${+v + 1}일차를 확정했어요. 이날 장소는 자동으로 바뀌지 않아요.`); break;
     case 'dunlock': unlockDay(s, +v); break;
+    // 하루 순서·시작 시각 (v0.96.0, js/logic.js moveInDay·setPlaceTime)
+    case 'ordedit': s.sh.ordEd = Object.assign({}, s.sh.ordEd, { [v]:!(s.sh.ordEd || {})[v] }); render(); return;
+    case 'pord': { const [id, di, dir] = String(v).split('|'); moveInDay(s, +di, id, +dir); break; }
+    case 'pordreset': { const o = Object.assign({}, s.dorder); delete o[v]; s.dorder = o; break; }
+    case 'ptimeclr': setPlaceTime(s, v, ''); break;
     case 'impfind': findLocations(); return;
     case 'aiplansend': sendPlanAsk(); return;
     case 'pkcheck': checkParking(v); return;
@@ -1120,6 +1127,10 @@ function act(a, v){
     case 'mmap': s.sh.mmap = Object.assign({}, s.sh.mmap, { [v]:!(s.sh.mmap || {})[v] }); render(); return;   // 메인 주변 약도 펴기·접기 (화면 전용, views.js mainMapBox)
     case 'mmsel': { const [id, key] = String(v).split('|'); const cur = (s.sh.mmSel || {})[key];   // 약도의 근처 곳 누르기 → 아래에 이름·'이날로' (다시 누르면 닫음)
       s.sh.mmSel = Object.assign({}, s.sh.mmSel, { [key]:cur === id ? '' : id }); render(); return; }
+    case 'gday': {   // 구글 지도에 하루 겹쳐 보기 (v0.95.0): 그날 순서·메인·근처에 담아 둔 곳. 열 때마다·바뀔 때마다 지금 일정에서 새로 (daymain.js dayLayer)
+      const di = +v; if(!plan(s).days[di]) return;
+      openLiveMap(null, '', { theme:'', eats:false, rec:false, dayIdx:di, day:i => { const P = plan(state); const d = P.days[i]; return d ? dayLayer(state, P, d, { agenda:dayAgenda(state, d, moveCtx(state, P)) }) : null; } }); return;
+    }
     case 'mapday': {   // 메인 근처 지도: 추천 전체·가족 식당을 메인 가운데로
       const d = plan(s).days[+v]; if(!d || !d.main) return;
       openLiveMap(null, '', { theme:'all', eats:true, center:{ lat:+d.main.lat, lng:+d.main.lng } }); return;
@@ -1874,6 +1885,7 @@ function onChange(e){
     s.fullDay[id] = nv;
   }
   else if(t.dataset.dmain != null){ setMain(s, t.dataset.dmain, t.value); }   // 이날의 메인 (js/daymain.js)
+  else if(t.dataset.ptime != null){ setPlaceTime(s, t.dataset.ptime, t.value); }   // 시작 시각 (js/logic.js setPlaceTime)
   else if(t.dataset.night){ const k = t.dataset.night; const o = Object.assign({}, s.nights); if(t.value) o[k] = t.value; else delete o[k]; s.nights = o; }
   else if(t.dataset.move){ const id = t.dataset.move; s.assign = pinPlan(s); if(t.value === '') delete s.assign[id]; else s.assign[id] = +t.value; }   // 다른 곳은 지금 날짜에 그대로 (logic.js pinPlan)
   else if(t.dataset.import != null){

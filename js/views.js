@@ -1619,6 +1619,16 @@ function moveForm(s, m, P, ctx){
 }
 
 /* Step 6 · 일정 */
+// 일정 카드의 시각 (v0.96.0): 정한 시각은 '⏰ 11:00 시작', 아니면 '09:40쯤'(어림). 늦으면 lateLine
+const timeTag = x => !x ? '' : x.fixed != null ? `⏰ ${koTime(x.fixed)} 시작 · ` : `${koTime(x.start)}쯤 · `;
+const lateLine = x => x && x.late ? `<p class="warnline">앞 일정 때문에 정한 시각(${koTime(x.fixed)})보다 약 ${minText(x.late)} 늦게 닿아요. 순서를 바꾸거나 앞 곳을 다른 날로 옮겨 보세요.</p>` : '';
+// 순서·시각 정하기 (logic.js moveInDay·setPlaceTime): ▲▼, 시작 시각 칸, 지우기
+function ordCtl(s, d, p, j){
+  const n = d.full ? 1 : d.items.length; const v = (s.ptime || {})[p.id] || '';
+  const mv = (dir, txt, off, lab) => `<button type="button" class="ghost small" data-act="pord" data-v="${esc(p.id)}|${d.i}|${dir}"${off ? ' disabled' : ''} aria-label="${esc(p.name)} ${lab}">${txt}</button>`;
+  return `<div class="ordctl">${d.full ? '' : mv(-1, '▲', j === 0, '앞으로') + mv(1, '▼', j >= n - 1, '뒤로')}
+    <label>시작 시각 <input type="time" data-ptime="${esc(p.id)}" value="${esc(v)}" step="300"></label>${v ? `<button type="button" class="link" data-act="ptimeclr" data-v="${esc(p.id)}">시각 지우기</button>` : ''}</div>`;
+}
 function moveSelect(p, days, cur){
   const opts = [`<option value="">자동</option>`]
     .concat(days.filter(d => !d.full && !d.locked).map(d => `<option value="${d.i}"${cur === d.i ? ' selected' : ''}>${d.i+1}일차로</option>`))
@@ -1667,13 +1677,15 @@ export function vPlan(s){
     ${P.days.map(d => { const col = DAY_COLORS[d.i % DAY_COLORS.length]; const pct = d.cap ? Math.min(100, d.used / d.cap * 100) : 0;
       const T = dayTrips(d, P.hotel); const ML = mealLabels(d); const mvMin = d.cross ? 0 : etcMinutes(s, d.key);   // 숙소 옮기며 국경 넘는 날은 이미 2시간 뺐음
       const tight = !d.full && (T.travelMin || mvMin) && d.used + (T.travelMin + mvMin) / 60 > d.cap + 1 + (d.cross && !d.start ? 2 : 0);   // 하루 끝은 다닐 시간 + 2시간 30분(js/flight.js dayEnd): 식사 1시간 30분을 빼면 이동 여유 1시간. 국경 넘는 날은 뺀 2시간이 이동 시간(국경 구간)에도 들어 있어 두 번 세지 않게
+      const TM = s.pace && (d.full || d.items.length) ? new Map(dayTimes(s, d).map(x => [x.p.id, x])) : new Map();   // 어림 시각·정한 시각 (js/ics.js dayTimes)
+      const ed = !!((s.sh || {}).ordEd || {})[d.key];   // '순서·시각 정하기'를 연 날
       const back = d.start && d.cross ? d.items.filter(p => { const c = placeCity(p); return c && c !== (AREAS[d.to && (d.to.key || d.to.area)] || {}).city; }) : [];   // 짐을 먼저 옮기는데 떠나온 도시 장소가 남아 있음
       const body = d.full
-        ? `<div class="fullday${whoDim(s, d.full)}"><b>${esc(d.full.name)}</b>${whoTag(s, d.full)}<span>하루 종일 · ${esc(d.full.note || '')}</span>${goLink(s, d.from, d.full, `숙소에서 ${T.legs[0] ? `약 ${minText(T.legs[0].min)} · ${esc(T.legs[0].mode)} · ` : ''}길찾기`, 'link')}${docBtns(s, docsOf(s, { place:d.full.id }))}${closedOn(d.full, d) ? '<p class="warnline">이날은 쉬는 날이에요. 다른 날로 옮겨 주세요.</p>' : (d.wd === 0 || d.wd === 6) ? '<p class="warnline">주말이라 많이 붐벼요. 평일로 옮길 수 있으면 옮겨 보세요.</p>' : ''}</div>${mealsNear(s, d)}`
+        ? `<div class="fullday${whoDim(s, d.full)}"><b>${esc(d.full.name)}</b>${whoTag(s, d.full)}<span>${(x => x && x.fixed != null ? `⏰ ${koTime(x.start)} 시작 · ` : '')(TM.get(d.full.id))}하루 종일 · ${esc(d.full.note || '')}</span>${ed ? ordCtl(s, d, d.full, 0) : ''}${goLink(s, d.from, d.full, `숙소에서 ${T.legs[0] ? `약 ${minText(T.legs[0].min)} · ${esc(T.legs[0].mode)} · ` : ''}길찾기`, 'link')}${docBtns(s, docsOf(s, { place:d.full.id }))}${closedOn(d.full, d) ? '<p class="warnline">이날은 쉬는 날이에요. 다른 날로 옮겨 주세요.</p>' : (d.wd === 0 || d.wd === 6) ? '<p class="warnline">주말이라 많이 붐벼요. 평일로 옮길 수 있으면 옮겨 보세요.</p>' : ''}</div>${mealsNear(s, d)}`
         : d.items.length
           ? `<ol class="stops">${d.items.map((p, j) => { const cl = closedOn(p, d);
               const prev = j ? d.items[j-1] : (d.start || d.from);
-              return `<li${whoDim(s, p) ? ' class="whodim"' : ''}><span class="num">${j+1}</span><div class="sbody"><b>${d.main && d.main.id === p.id ? '🎯 ' : ''}${ML[p.id] ? '🍴 ' : ''}${esc(p.name)}</b><span>${ML[p.id] ? `${ML[p.id]} · ` : ''}${esc(AREAS[p.area].name)} · 약 ${hrText(p.hours)}${cl ? ` · <span class="closed">이날 휴무예요</span>` : ''}</span>${goLink(s, prev, p, `${j ? '앞 장소에서' : '숙소에서'} ${T.legs[j] ? `약 ${minText(T.legs[j].min)} · ${esc(T.legs[j].mode)} · ` : ''}길찾기`, 'link')}${docBtns(s, docsOf(s, { place:p.id }))}${voteBar(s, p)}</div>${d.locked ? '' : moveSelect(p, P.days, s.assign[p.id])}</li>`; }).join('')}</ol>`
+              return `<li${whoDim(s, p) ? ' class="whodim"' : ''}><span class="num">${j+1}</span><div class="sbody"><b>${d.main && d.main.id === p.id ? '🎯 ' : ''}${ML[p.id] ? '🍴 ' : ''}${esc(p.name)}</b><span>${timeTag(TM.get(p.id))}${ML[p.id] ? `${ML[p.id]} · ` : ''}${esc(AREAS[p.area].name)} · 약 ${hrText(p.hours)}${cl ? ` · <span class="closed">이날 휴무예요</span>` : ''}</span>${goLink(s, prev, p, `${j ? '앞 장소에서' : '숙소에서'} ${T.legs[j] ? `약 ${minText(T.legs[j].min)} · ${esc(T.legs[j].mode)} · ` : ''}길찾기`, 'link')}${lateLine(TM.get(p.id))}${ed ? ordCtl(s, d, p, j) : ''}${docBtns(s, docsOf(s, { place:p.id }))}${voteBar(s, p)}</div>${d.locked ? '' : moveSelect(p, P.days, s.assign[p.id])}</li>`; }).join('')}</ol>`
           : `<p class="empty">${d.kind === 'arrive' ? '도착해서 짐 풀고 숙소 근처를 가볍게 걷기 좋은 날이에요.' : d.kind === 'depart' ? departLine(d) : '아직 비어 있어요. 장소를 더 담거나 쉬는 날로 두세요.'}</p>`;
       return `<article class="day${d.locked ? ' locked' : ''}" style="--day:${col}">
         <header>${badge(d.i)}<div><h3>${d.i+1}일차 · ${d.label}${d.locked ? ' <span class="lockb">🔒 확정</span>' : ''}</h3><p>${d.full || d.cap > 0 || d.used > 0 || (!d.arrive && !d.depart) ? `${kindLabel(d.kind)} · ` : ''}${d.full ? '하루 종일' : d.cap > 0 || d.used > 0 ? `${hrText(d.used)} / 약 ${hrText(d.cap)}` : d.arrive ? '도착해서 쉬는 날' : d.depart ? '짐 싸고 공항 가는 날' : '쉬는 날'}${T.travelMin ? ` · 이동 약 ${minText(T.travelMin)}` : ''}${(r => r ? ` · 예보 ${esc(r.text || '')}${probText(r) ? `${r.psr ? ' · ' : ' '}${esc(probText(r))}` : ''}` : '')(dayRain(wxOf(s, P), ymdStr(d.date)))}</p></div></header>
@@ -1686,13 +1698,14 @@ export function vPlan(s){
         ${(ci => borderBox(s, d.key, ci) + crossLate(s, d, ci))(crossInfo(s, d, T))}
         ${split ? `<p class="fine">🏨 ${d.from.name !== d.to.name ? `🧳 숙소 옮기는 날: ${esc(d.from.name)} → ${esc(d.to.name)}${d.cross ? ' · 짐 옮기고 국경 넘는 2시간을 빼고 짰어요' : ''}` : `${esc(d.to.name)}`}</p>` : ''}
         ${split ? bagBox(s, d) : ''}
+        ${ed ? `<p class="fine ordhint">▲▼로 순서를 바꾸면 그 순서 그대로 오늘 하루·구글 지도·달력에 써요. 예약·입장 시각이 있는 곳은 시작 시각을 넣으세요. 바꾼 곳은 이날에 고정돼요.${d.manual ? ' <button type="button" class="link" data-act="pordreset" data-v="' + esc(d.key) + '">앱이 정한 순서로 되돌리기</button>' : ''}</p>` : d.manual ? '<p class="fine">↕ 손으로 정한 순서예요.</p>' : ''}
         ${body}
         ${d.main ? mainNear(s, P, d) : ''}
         ${dayEvents(s, d, EV).map(e => `<p class="fine">🎄 이날 행사: ${esc(e.name)}${e.time ? ' · ' + esc(e.time) : ''}</p>`).join('')}
         ${dayMoves(s, d, mctx, 'end')}
         ${itcLine(s, d)}
         ${rainBox(s, P, d)}
-        <div class="tacts"><button type="button" class="link" data-act="tfood" data-v="${d.i}">🍜 이날 점심·저녁 식당 찾기</button>${d.full || d.items.length ? (d.locked
+        <div class="tacts"><button type="button" class="link" data-act="tfood" data-v="${d.i}">🍜 이날 점심·저녁 식당 찾기</button>${d.full || d.items.length ? `<button type="button" class="link" data-act="gday" data-v="${d.i}">🌐 구글 지도로 보기</button><button type="button" class="link" data-act="ordedit" data-v="${esc(d.key)}" aria-expanded="${ed}">${ed ? '✓ 순서·시각 정하기 닫기' : '↕ 순서·시각 정하기'}</button>` : ''}${d.full || d.items.length ? (d.locked
           ? `<button type="button" class="link" data-act="dunlock" data-v="${d.i}">확정 풀기</button>` : `<button type="button" class="link" data-act="dlock" data-v="${d.i}">🔒 이날 확정</button>`) : ''}</div>
         ${d.locked ? `<p class="fine">확정한 날이에요. 다시 짜기·비 오는 날 바꾸기·다른 장소 자동 배치가 이날을 바꾸지 않아요.${s.shareId ? ' 함께 짜는 가족에게도 확정으로 보여요.' : ''}</p>` : ''}
         ${d.full ? '' : `<div class="meter${d.used > d.cap ? ' over' : ''}"><span style="width:${pct}%"></span></div>`}
@@ -1733,7 +1746,7 @@ function mainRow(s, d){
 }
 const hasLL = p => p && p.lat != null && p.lng != null && Number.isFinite(+p.lat) && Number.isFinite(+p.lng);
 /* 메인 주변 지도 (v0.94.0, js/map.js mainMapSVG): 메인을 가운데 두고 근처 동네까지 약도로. 점을 누르면 아래에 이름·거리와 '이날로'·'이날 담기'
-   (하루 종일 메인 날이면 먹을 곳만 — nearMain과 같음). 구글 지도로 크게 보기는 기존 mapday */
+   (하루 종일 메인 날이면 먹을 곳만 — nearMain과 같음). 구글 지도로 보는 일정은 gday(gmap.js 하루 보기) */
 function mainMapBox(s, P, d){
   if(!d.main || !hasLL(d.main) || !((s.sh || {}).mmap || {})[d.key]) return '';
   const N = nearMain(s, P, d, MAIN_MAP_KM * 1.3, Infinity); if(!N) return '';
@@ -1743,7 +1756,7 @@ function mainMapBox(s, P, d){
     ? `<div class="mmsel"><div class="sbody"><b>${esc(o.p.name)}</b><span>${on ? (o.day != null ? `지금 ${o.day + 1}일차` : '아직 날짜 없음') : `${esc(kindName(o.p.kind || '장소'))} · 아직 안 담음`} · 메인에서 ${esc(distText(o.km))}${area ? ` · ${esc(area.name)}` : ''}</span></div>`
       + `<button type="button" class="ghost small" data-act="${on ? 'mainpull' : 'mainadd'}" data-v="${esc(o.p.id)}|${d.i}">${on ? '이날로' : '이날 담기'}</button></div>`
     : `<p class="fine">${N.other.length + N.recs.length ? `점을 누르면 이름이 보이고 바로 이날로 옮기거나 담을 수 있어요.${d.full ? ' 하루 종일 쓰는 날이라 먹을 곳만 보여요.' : ''}` : '이 근처에 더 담을 만한 곳이 없어요.'}</p>`;
-  return `<div class="mmap">${mainMapSVG(s, d, N, o ? sel : '')}${info}<div class="pfoot"><button type="button" class="ghost small" data-act="mapday" data-v="${d.i}">구글 지도로 크게 보기</button></div></div>`;
+  return `<div class="mmap">${mainMapSVG(s, d, N, o ? sel : '')}${info}<div class="pfoot"><button type="button" class="ghost small" data-act="gday" data-v="${d.i}">🌐 구글 지도에 겹쳐 보기</button></div></div>`;
 }
 const NEAR_MAIN_TEXT = '2.5km';
 // 하루 종일 메인(디즈니 등) 날: 그 근처에 담아 둔 먹을 곳 (일정 시간에는 안 넣음)
