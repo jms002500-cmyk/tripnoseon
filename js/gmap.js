@@ -12,6 +12,7 @@ import { hrText } from './flight.js';
 import { mapsConfig } from './maps-config.js';
 import { REGION, EATS, AREAS } from './data.js';
 import { esc } from './ui.js';
+import { pairSelect, pairDefaults, pairResult } from './pairtime.js';
 import { matchKnown, closedDays, pinList, dayOf, findInputs, pickMsg, isLodging, latLngOf } from './gplace.js';
 import { withTimeout } from './net.js';
 import { THEMES, themeOf, themeCounts } from './themes.js';
@@ -32,6 +33,7 @@ let curTheme = '', showEats = false, lastPins = [], grBusy = false;
 // 하루 일정 겹쳐 보기 (v0.95.0, js/daymain.js dayLayer): dayFn은 앱 일정에서 그날을 매번 새로 만드는 함수 → 점·선·원(ovl)을 그 위에 그림.
 //   앱에서 빼거나 옮기면 app.js render가 refreshDay를 불러 바로 다시 그림. 구글 지도(계정)에 저장하는 것 없음
 let dayFn = null, dayNow = null, ovl = [], dayIdx = 0, showNear = true;
+let pairOpen = false, pairSel = {};   // 두 곳 사이 수단별 이동 시간 (v0.97.0, js/pairtime.js) — 고른 두 곳은 날을 넘기면 처음부터
 let focusPt = null;   // 일정의 '메인 근처 지도'로 열면 메인 좌표: 목록을 메인 2.5km 안·가까운 순으로 (v0.91.0)
 const MAPS_WAIT = 20000;   // 구글 지도 스크립트·라이브러리를 기다리는 시간
 
@@ -80,6 +82,8 @@ function buildSheet(){
   sheet.addEventListener('keydown', e => { const r = e.target.closest('[data-gm][role=button]'); if(r && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); r.click(); } });   // 일정 목록 줄(li)도 키보드로
   sheet.addEventListener('change', e => {
     if(e.target.matches('[data-gmrec]')){ showRec = e.target.checked; drawPins(); if(!cur && !kp) idleInfo(); }
+    if(e.target.matches('[data-gmpair]')){ const w = e.target.dataset.gmpair, o = w === 'a' ? 'b' : 'a'; const ot = sheet.querySelector(`[data-gmpair="${o}"]`);
+      pairSel = { [w]:e.target.value, [o]:pairSel[o] || (ot ? ot.value : '') }; dayInfo(); }
     if(e.target.matches('[data-gmnear]')){ showNear = e.target.checked; drawDay(false); }
     if(e.target.matches('[data-gmsat]')){ if(map) map.setMapTypeId(e.target.checked ? 'hybrid' : 'roadmap'); }
     if(e.target.matches('[data-gmtransit]')){ showTransit = e.target.checked; if(transit) transit.setMap(showTransit ? map : null); }
@@ -105,7 +109,7 @@ function dayInfo(){
       <span class="dvwhen">${esc(r.when || '')}</span>
       <span class="dvwhat"><b>${esc(r.name)}${r.main ? ' ★' : ''}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span>
       ${r.fixed ? '<em class="dvfix">저장 시각</em>' : ''}</li>`;
-  info(`<p class="dvnote">원 안의 번호 = 방문 순서 · 점선 = 순서 연결, 실제 도로 경로 아님${L.main ? ' · ★ 메인' : ''}</p>${L.rows.length ? `<ol class="dvlist">${L.rows.map(row).join('')}</ol>` : '<p class="fine">이날은 아직 지도에 놓을 곳이 없어요.</p>'}
+  info(`${pairHtml(L)}<p class="dvnote">원 안의 번호 = 방문 순서 · 점선 = 순서 연결, 실제 도로 경로 아님${L.main ? ' · ★ 메인' : ''}</p>${L.rows.length ? `<ol class="dvlist">${L.rows.map(row).join('')}</ol>` : '<p class="fine">이날은 아직 지도에 놓을 곳이 없어요.</p>'}
     ${L.near.length && showNear ? `<p class="fine">작은 점: 이날 곳 근처(${L.km}km 안)에 담아 둔 다른 곳 ${L.near.length}곳 — 'n일'은 그날 일정, '뺌'은 빼 둔 곳</p>` : ''}
     <p class="fine">앱 일정을 구글 지도 위에 겹쳐 보여 주기만 해요(구글 지도에 저장하지 않아요). 앱에서 빼거나 옮기면 지도도 바로 바뀌어요. 시각은 어림이고, 정확한 집합 장소·입구는 바우처와 지도 앱을 따라 주세요.</p>`);
 }
@@ -145,6 +149,17 @@ const PIN = {
   hotel:{ background:'#1D7F47', borderColor:'#FFFFFF', glyphColor:'#FFFFFF', scale:0.95, z:2 },
   eat:{ background:'#0F7C8C', borderColor:'#FFFFFF', glyphColor:'#FFFFFF', scale:0.8, z:2 }   // 가족 식당 (--pin-eat)
 };
+// 두 곳 사이 수단별 이동 시간: 이날 번호 붙은 곳 + 근처에 담아 둔 곳 중 두 곳
+function pairHtml(L){
+  const btn = `<button type="button" class="ghost small dvpairbtn" data-gm="dvpair" aria-expanded="${pairOpen}">${pairOpen ? '✓ 두 곳 사이 시간 닫기' : '⏱ 두 곳 사이 이동 시간 (걷기·지하철·택시)'}</button>`;
+  if(!pairOpen) return btn;
+  const pts = L.pins.map(r => ({ v:r.label, label:`${r.label} ${r.name}`, base:r.kind === 'hotel' || r.kind === 'airport', p:r }))
+    .concat(L.near.map(r => ({ v:'n:' + r.id, label:`${r.day != null ? `${r.day + 1}일 · ` : ''}${r.name}`, group:'근처에 담아 둔 곳', p:r })));
+  if(pts.length < 2) return btn + '<p class="fine">고를 곳이 두 곳 넘게 있어야 해요.</p>';
+  const sel = pairDefaults(pts, pairSel); const A = pts.find(x => x.v === sel.a), B = pts.find(x => x.v === sel.b);
+  return `${btn}<div class="pairbox"><div class="pairhead">${pairSelect('출발', 'data-gmpair="a"', pts, sel.a)}<button type="button" class="ghost small pairswap" data-gm="dvpswap" aria-label="출발과 도착 바꾸기">⇄</button>${pairSelect('도착', 'data-gmpair="b"', pts, sel.b)}</div>
+    ${pairResult(cb.getState(), A && A.p, B && B.p)}</div>`;
+}
 // 하루 겹쳐 보기 그리기: 메인 2.5km 원, 출발 숙소 → 순서대로 선, 번호 점(메인은 ★), 근처에 담아 둔 다른 곳('n일', 빼 둔 곳은 회색).
 //   fit: 처음 열 때만 그날 곳·근처 곳·원이 다 보이게 맞춤 (다시 그릴 때는 보던 곳 그대로)
 function clearDay(){ ovl.forEach(o => { try{ if(o.setMap) o.setMap(null); else o.map = null; }catch(e){} }); ovl = []; }
@@ -183,7 +198,7 @@ function dayHead(){
 function openId(id){ const p = allPlaces(cb.getState()).find(x => x.id === id); if(!p) return; if(p.gid) showPlace(p.gid); else showKnown(p); }
 // 앱 일정이 바뀌면(app.js render) 열려 있는 겹쳐 보기를 다시 그림
 export function refreshDay(){ if(!dayFn || !map || !mapOpen()) return; drawDay(false); if(!cur && !kp) idleInfo(); }
-function dayGo(i){ want++; clearTemp(); kp = null; dayIdx = i; drawDay(true); idleInfo(); const el = sheet.querySelector('.msinfo'); if(el) el.scrollTop = 0; }
+function dayGo(i){ want++; clearTemp(); kp = null; dayIdx = i; pairSel = {}; drawDay(true); idleInfo(); const el = sheet.querySelector('.msinfo'); if(el) el.scrollTop = 0; }
 
 //   어떤 핀을 그릴지(종류·좌표 거르기)는 gplace.js pinList
 function drawPins(){
@@ -419,6 +434,8 @@ function onClick(e){
     map.panTo(x.pos); if(map.getZoom() < 15) map.setZoom(15); openPin(x);
   }
   else if(a === 'back'){ want++; clearTemp(); kp = null; idleInfo(); }
+  else if(a === 'dvpair'){ pairOpen = !pairOpen; dayInfo(); }
+  else if(a === 'dvpswap'){ const A = sheet.querySelector('[data-gmpair="a"]'), B = sheet.querySelector('[data-gmpair="b"]'); if(A && B){ pairSel = { a:B.value, b:A.value }; dayInfo(); } }
   else if(a === 'dvprev' && dayNow && dayNow.i > 0) dayGo(dayNow.i - 1);
   else if(a === 'dvnext' && dayNow && dayNow.i < dayNow.total - 1) dayGo(dayNow.i + 1);
   else if(a === 'dvgo' && dayNow){ const r = dayNow.rows[+b.dataset.v]; if(!r || r.lat == null) return;
@@ -495,7 +512,7 @@ export async function openMap(callbacks, query){
   const v = cb.view || null;
   if(hotelMode() || !v){ curTheme = ''; showEats = false; }
   else { curTheme = v.theme || ''; showEats = !!v.eats; if(v.rec != null) showRec = !!v.rec; }
-  clearDay(); dayNow = null; dayFn = !hotelMode() && v && typeof v.day === 'function' ? v.day : null; dayIdx = v && v.dayIdx != null ? v.dayIdx : 0;
+  clearDay(); dayNow = null; dayFn = !hotelMode() && v && typeof v.day === 'function' ? v.day : null; dayIdx = v && v.dayIdx != null ? v.dayIdx : 0; pairSel = {};
   focusPt = !hotelMode() && v && v.center ? v.center : null;
   if(!sheet) buildSheet();
   setHead(); sheet.classList.toggle('dayview', !!dayFn);

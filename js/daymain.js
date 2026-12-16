@@ -97,7 +97,8 @@ export function dayLayer(s, P, d, o = {}){
   const LL = p => latLngOf(p);
   const rows = [];
   const src = new Map();   // 줄 → 원래 장소·숙소 (이동 시간은 원래 값으로: 동네·도시를 봄)
-  const add = (p, x) => { const ll = LL(p); if(!ll) return null; const r = Object.assign({ id:p.id || '', name:p.name || '', lat:ll.lat, lng:ll.lng }, x); rows.push(r); src.set(r, p); return r; };
+  const pinfo = p => ({ area:p.area || (p.key && AREAS[p.key] ? p.key : ''), ...(p.key ? { key:p.key } : {}), ...(p.ja ? { ja:p.ja } : {}), ...(p.gid ? { gid:p.gid } : {}), ...(p.custom ? { custom:true } : {}) });   // 두 곳 사이 시간·길찾기용 (pairtime.js)
+  const add = (p, x) => { const ll = LL(p); if(!ll) return null; const r = Object.assign({ id:p.id || '', name:p.name || '', lat:ll.lat, lng:ll.lng }, pinfo(p), x); rows.push(r); src.set(r, p); return r; };
   const T = s.pace && (d.full || (d.items || []).length) ? dayTimes(s, d) : []; const at = new Map(T.map(x => [x.p.id, x]));
   const area = p => (AREAS[p.area] || {}).name || '';
   const mainId = d.main ? d.main.id : null;
@@ -163,7 +164,7 @@ export function dayLayer(s, P, d, o = {}){
     const ll = LL(p); if(!ll) return null;
     const k2 = Math.min(...here.map(q => dist(q, ll))); if(k2 > km) return null;
     const day = dayOf[p.id] != null ? dayOf[p.id] : null;
-    return { id:p.id, name:p.name, lat:ll.lat, lng:ll.lng, day, color:day != null ? col(day) : null, out:day == null && (s.assign || {})[p.id] === -1, km:Math.round(k2 * 100) / 100 };
+    return { id:p.id, name:p.name, lat:ll.lat, lng:ll.lng, ...pinfo(p), day, color:day != null ? col(day) : null, out:day == null && (s.assign || {})[p.id] === -1, km:Math.round(k2 * 100) / 100 };
   }).filter(Boolean).sort((a, b) => a.km - b.km) : [];
   const tops = d.full ? [d.full] : [d.main && (d.items || []).some(p => p.id === mainId) ? d.main : null].concat((d.items || []).filter(p => p.id !== mainId && !isFood(p))).filter(Boolean);
   const names = (tops.length ? tops : (d.items || [])).map(p => String(p.name || '').replace(/\s*\([^)]*\)/g, '').trim() || p.name);   // 제목은 짧게: 괄호 설명 뺌

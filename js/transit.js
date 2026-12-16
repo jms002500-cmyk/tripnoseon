@@ -94,6 +94,24 @@ export function legMinutes(a, b, segs){
   segs.forEach((x, i) => { if(x.kind === 'border'){ m += x.minutes; return; } const rk = x.km * ROUTE_FACTOR; m += rk / (rk > 15 ? FAST_KMH : RAIL_KMH) * 60; if(i) m += 5; if(x.kind === 'subway' && rk > 8) m += 4; });   // 갈아타기·국경
   return Math.max(5, Math.round(m / 5) * 5);
 }
+// 두 곳 사이 수단별 어림 (v0.97.0, 2026-12-17 사용자 요청: "1지점과 2지점을 선택했을 때 이동 수단별 예상 시간").
+//   걷기: 직선 × 1.3 ÷ 4.5km/h. 지하철·전철: legMinutes(1km 안이라도 0.5km 넘으면 탔을 때 시간). 택시·차: 직선 × 1.35 도로 거리,
+//   시내 22km/h(15km 넘으면 40km/h) + 부르고 타기 5분 (+ 국경이면 그 검사장 시간). 모두 대략값 — 막힘·배차는 모름
+//   → { km, walk:{min,km}|null(국경), transit:{min,mode,border,near}|null(0.5km 안), car:{min,km,border}, best:'walk'|'transit'|'car' }
+export const ROAD_FACTOR = 1.35, CAR_KMH = 22, CAR_FAST_KMH = 40, CAR_WAIT = 5;
+export function modeTimes(a, b){
+  if(!a || !b || !Number.isFinite(+a.lat) || !Number.isFinite(+b.lat)) return null;
+  const km = dist(a, b); const segs = legSegments(a, b); const border = crossesBorder(segs);
+  const bmin = segs.filter(x => x.kind === 'border').reduce((m, x) => m + (x.minutes || 0), 0);
+  const walk = border ? null : { min:Math.max(1, Math.round(km * ROUTE_FACTOR / WALK_KMH * 60)), km:Math.round(km * ROUTE_FACTOR * 10) / 10 };
+  const transit = segs.length ? { min:legMinutes(a, b, segs), mode:legMode(segs), border, near:false }
+    : km > 0.5 ? { min:legMinutes(a, b, [{ kind:'subway', km, fare:0 }]), mode:'지하철', border:false, near:true } : null;
+  const road = km * ROAD_FACTOR;
+  const car = { min:Math.max(5, Math.round((CAR_WAIT + road / (road > 15 ? CAR_FAST_KMH : CAR_KMH) * 60 + bmin) / 5) * 5), km:Math.round(road * 10) / 10, border };
+  const opts = [['walk', walk && walk.min <= 40 ? walk : null], ['transit', transit && !transit.near ? transit : null], ['car', car]].filter(x => x[1]);
+  const best = opts.sort((p, q) => p[1].min - q[1].min)[0][0];
+  return { km:Math.round(km * 100) / 100, walk, transit, car, best };
+}
 export const legMode = segs => !segs || !segs.length ? '걸어서' : segs.map(x => x.kind === 'subway' ? '지하철' : x.line).join(' → ');
 export const crossesBorder = segs => (segs || []).some(x => x.kind === 'border');
 export const minText = m => m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`;

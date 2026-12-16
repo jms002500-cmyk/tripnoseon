@@ -34,8 +34,8 @@ export function zhOf(s, p){
 
 // 가오더 대중교통 길찾기. from이 없으면 가오더가 지금 위치에서 시작. 좌표는 WGS84(가오더가 바꿔 줌)
 const amPt = (p, nm) => `${(+p.lng).toFixed(5)},${(+p.lat).toFixed(5)},${encodeURIComponent(nm || '')}`;
-export function amapNav(s, from, to){
-  const q = [from && hasXY(from) ? `from=${amPt(from, zhOf(s, from).name || from.name)}` : '', `to=${amPt(to, zhOf(s, to).name || to.name)}`, 'mode=bus', 'coordinate=wgs84', 'src=tripnoseon'].filter(Boolean);
+export function amapNav(s, from, to, mode = 'bus'){   // mode: bus | walk | car
+  const q = [from && hasXY(from) ? `from=${amPt(from, zhOf(s, from).name || from.name)}` : '', `to=${amPt(to, zhOf(s, to).name || to.name)}`, `mode=${mode}`, 'coordinate=wgs84', 'src=tripnoseon'].filter(Boolean);
   return `https://uri.amap.com/navigation?${q.join('&')}`;
 }
 // 구글 지도, 출발지 없이(지금 위치에서) 도착지까지 대중교통

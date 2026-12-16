@@ -1081,6 +1081,9 @@ function act(a, v){
     case 'dlock': lockDay(s, +v); toast(`${+v + 1}일차를 확정했어요. 이날 장소는 자동으로 바뀌지 않아요.`); break;
     case 'dunlock': unlockDay(s, +v); break;
     // 하루 순서·시작 시각 (v0.96.0, js/logic.js moveInDay·setPlaceTime)
+    // 두 곳 사이 수단별 이동 시간 (v0.97.0, js/pairtime.js) — 화면에서만 (s.sh)
+    case 'pairopen': s.sh.pairOpen = Object.assign({}, s.sh.pairOpen, { [v]:!(s.sh.pairOpen || {})[v] }); render(); return;
+    case 'pairswap': { const [k, a, b] = String(v).split('|'); s.sh.pair = Object.assign({}, s.sh.pair, { [k]:{ a:b, b:a } }); render(); return; }
     case 'ordedit': s.sh.ordEd = Object.assign({}, s.sh.ordEd, { [v]:!(s.sh.ordEd || {})[v] }); render(); return;
     case 'pord': { const [id, di, dir] = String(v).split('|'); moveInDay(s, +di, id, +dir); break; }
     case 'pordreset': { const o = Object.assign({}, s.dorder); delete o[v]; s.dorder = o; break; }
@@ -1886,6 +1889,9 @@ function onChange(e){
   }
   else if(t.dataset.dmain != null){ setMain(s, t.dataset.dmain, t.value); }   // 이날의 메인 (js/daymain.js)
   else if(t.dataset.ptime != null){ setPlaceTime(s, t.dataset.ptime, t.value); }   // 시작 시각 (js/logic.js setPlaceTime)
+  else if(t.dataset.pair){ const [k, w] = t.dataset.pair.split('|'); const cur = (s.sh.pair || {})[k] || {};   // 두 곳 사이 시간 고르기 (화면에서만)
+    const other = w === 'a' ? 'b' : 'a'; const keep = t.closest('.pairbox') && t.closest('.pairbox').querySelector(`[data-pair="${k}|${other}"]`);
+    s.sh.pair = Object.assign({}, s.sh.pair, { [k]:Object.assign({}, cur, { [w]:t.value, [other]:cur[other] || (keep ? keep.value : '') }) }); render(); return; }
   else if(t.dataset.night){ const k = t.dataset.night; const o = Object.assign({}, s.nights); if(t.value) o[k] = t.value; else delete o[k]; s.nights = o; }
   else if(t.dataset.move){ const id = t.dataset.move; s.assign = pinPlan(s); if(t.value === '') delete s.assign[id]; else s.assign[id] = +t.value; }   // 다른 곳은 지금 날짜에 그대로 (logic.js pinPlan)
   else if(t.dataset.import != null){

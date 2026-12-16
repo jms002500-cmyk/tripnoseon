@@ -25,6 +25,7 @@ import { CATS, PAYS, catOf, partyOf, defaultPayer, defaultDay, dayLabel, tripDat
 import { budgetOf, budgetView, budgetLines, catLine, manwon } from './budget.js';
 import { phaseOf, dayToShow, shownDate, nextStopIndex, fromFor, dayVault, dayWeather, phaseText, doneKey } from './today.js';
 import { mapSVG, mainMapSVG, MAIN_MAP_KM } from './map.js';
+import { pairSelect, pairDefaults, pairResult } from './pairtime.js';
 import { REQS, SAYS, ASKS, REPLIES, talkOf, talkWords } from './asktalk.js';
 import { nearbyOf, googleNearUrl, amapNearUrl, nearDirUrl, amapDirUrl, WALK_KM } from './nearby.js';
 import { ASK_KINDS, askKindOf, askGroups, askOrder, askRecItem, askTalkCurs, askCount, askLastList, askPrompt, receiptLine, askKeys, AI_SITES, ASK_KEY_PAGE, QUICK_TRANSLATE, quickHref, quickNote, planPrompt, aiToPick } from './askai.js';
@@ -1619,6 +1620,24 @@ function moveForm(s, m, P, ctx){
 }
 
 /* Step 6 · 일정 */
+// 두 곳 사이 수단별 이동 시간 (v0.97.0, js/pairtime.js): 그날 숙소·장소 + 다른 날 담은 곳 중 두 곳을 골라 걷기·지하철·택시 어림
+function pairPts(s, P, d){
+  const pts = []; const st = d.start || d.from; const ll = p => p && Number.isFinite(+p.lat) && Number.isFinite(+p.lng);
+  if(ll(st)) pts.push({ v:'h:from', label:`🏨 ${d.start && d.start !== d.from ? '새 숙소' : '숙소'} · ${st.name || '숙소'}`, base:true, p:st });
+  (d.full ? [d.full] : d.items).filter(ll).forEach((p, j) => pts.push({ v:p.id, label:`${d.full ? '' : `${j + 1}. `}${p.name}`, p }));
+  if(ll(d.to) && st && d.to.name !== st.name) pts.push({ v:'h:to', label:`🏨 오늘 밤 숙소 · ${d.to.name}`, base:true, p:d.to });
+  const here = new Set(pts.map(x => x.v));
+  allPlaces(s).filter(p => s.picked[p.id] && !here.has(p.id) && ll(p)).forEach(p => pts.push({ v:p.id, label:p.name, group:'다른 날·담아 둔 곳', p }));
+  return pts;
+}
+function pairBox(s, P, d){
+  if(!((s.sh || {}).pairOpen || {})[d.key]) return '';
+  const pts = pairPts(s, P, d); if(pts.length < 2) return '<div class="pairbox"><p class="fine">고를 곳이 두 곳 넘게 있어야 해요.</p></div>';
+  const sel = pairDefaults(pts, ((s.sh || {}).pair || {})[d.key]); const A = pts.find(x => x.v === sel.a), B = pts.find(x => x.v === sel.b);
+  return `<div class="pairbox"><p class="pairtitle">⏱ 두 곳 사이 이동 시간</p><div class="pairhead">${pairSelect('출발', `data-pair="${esc(d.key)}|a"`, pts, sel.a)}
+    <button type="button" class="ghost small pairswap" data-act="pairswap" data-v="${esc(d.key)}|${esc(sel.a)}|${esc(sel.b)}" aria-label="출발과 도착 바꾸기">⇄</button>
+    ${pairSelect('도착', `data-pair="${esc(d.key)}|b"`, pts, sel.b)}</div>${pairResult(s, A && A.p, B && B.p)}</div>`;
+}
 // 일정 카드의 시각 (v0.96.0): 정한 시각은 '⏰ 11:00 시작', 아니면 '09:40쯤'(어림). 늦으면 lateLine
 const timeTag = x => !x ? '' : x.fixed != null ? `⏰ ${koTime(x.fixed)} 시작 · ` : `${koTime(x.start)}쯤 · `;
 const lateLine = x => x && x.late ? `<p class="warnline">앞 일정 때문에 정한 시각(${koTime(x.fixed)})보다 약 ${minText(x.late)} 늦게 닿아요. 순서를 바꾸거나 앞 곳을 다른 날로 옮겨 보세요.</p>` : '';
@@ -1705,8 +1724,9 @@ export function vPlan(s){
         ${dayMoves(s, d, mctx, 'end')}
         ${itcLine(s, d)}
         ${rainBox(s, P, d)}
-        <div class="tacts"><button type="button" class="link" data-act="tfood" data-v="${d.i}">🍜 이날 점심·저녁 식당 찾기</button>${d.full || d.items.length ? `<button type="button" class="link" data-act="gday" data-v="${d.i}">🌐 구글 지도로 보기</button><button type="button" class="link" data-act="ordedit" data-v="${esc(d.key)}" aria-expanded="${ed}">${ed ? '✓ 순서·시각 정하기 닫기' : '↕ 순서·시각 정하기'}</button>` : ''}${d.full || d.items.length ? (d.locked
+        <div class="tacts"><button type="button" class="link" data-act="tfood" data-v="${d.i}">🍜 이날 점심·저녁 식당 찾기</button>${d.full || d.items.length ? `<button type="button" class="link" data-act="gday" data-v="${d.i}">🌐 구글 지도로 보기</button><button type="button" class="link" data-act="ordedit" data-v="${esc(d.key)}" aria-expanded="${ed}">${ed ? '✓ 순서·시각 정하기 닫기' : '↕ 순서·시각 정하기'}</button>${(op => `<button type="button" class="link" data-act="pairopen" data-v="${esc(d.key)}" aria-expanded="${op}">${op ? '✓ 두 곳 사이 시간 닫기' : '⏱ 두 곳 사이 이동 시간'}</button>`)(!!((s.sh || {}).pairOpen || {})[d.key])}` : ''}${d.full || d.items.length ? (d.locked
           ? `<button type="button" class="link" data-act="dunlock" data-v="${d.i}">확정 풀기</button>` : `<button type="button" class="link" data-act="dlock" data-v="${d.i}">🔒 이날 확정</button>`) : ''}</div>
+        ${pairBox(s, P, d)}
         ${d.locked ? `<p class="fine">확정한 날이에요. 다시 짜기·비 오는 날 바꾸기·다른 장소 자동 배치가 이날을 바꾸지 않아요.${s.shareId ? ' 함께 짜는 가족에게도 확정으로 보여요.' : ''}</p>` : ''}
         ${d.full ? '' : `<div class="meter${d.used > d.cap ? ' over' : ''}"><span style="width:${pct}%"></span></div>`}
       </article>`; }).join('')}
