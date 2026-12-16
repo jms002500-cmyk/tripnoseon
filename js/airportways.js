@@ -22,6 +22,7 @@ export function airportWays(k, where){
     { how:'pick', title:'공항 픽업·샌딩 예약', text:'예약한 차로 가요. 예약했으면 \'예약했어요\'를 켜고 바우처는 보관함에 넣어 두세요.' }
   ];
   if(k !== 'in' && k !== 'out') return [];   // 여행 중 이동은 추천 없음
+  if(k === 'out' && w.region === 'hksz' && !w.ap) return [];   // 오는 편 출발 공항을 모르면 홍콩공항 방법으로 짐작하지 않음 (js/flight.js retAp)
   if(w.region === 'hksz' && w.ap === 'SZX') return [
     { how:'metro', title:'지하철 11호선', text:'공항 지상교통센터(GTC)의 공항역에서 타요. 푸톈까지 30분대, 10분쯤마다 다녀요. 요금이 가장 싸요. 짐이 많으면 갈아타는 역 계단을 조심하세요.' },
     { how:'taxi', title:'택시·디디(DiDi)', text:'지상교통센터(GTC)의 택시·디디 승강장에서 타요. 시내까지 40~60분, 막히면 더 걸려요. 숙소 한자 주소를 보여 주세요(긴급 화면의 숙소 카드).' },

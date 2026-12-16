@@ -1,6 +1,7 @@
 // 비행기 시간으로 첫날·마지막 날 쓸 수 있는 시간 계산. 시각은 모두 현지 시각을 분(0~1439)으로 셈. 순수 함수(테스트 대상).
 //   s.flight = { ap:'HKG', arr:'10:30'(첫날 도착), dep:'18:00'(마지막 날 출발) } — 함께 짜기로 공유. 비우면 예전처럼 첫날·마지막 날은 반나절
 // 공항~시내 시간은 어림 (2026-10 기준 일반 경로: 홍콩 공항철도+갈아타기, 나리타 스카이라이너·하네다 게이큐 등)
+import { checkinClose, airlineOf } from './airlines.js';
 export const DAY_START = 9 * 60 + 30;   // 보통 날 숙소에서 나서는 시각
 export const AFTER_LANDING = 60;        // 내려서 입국 심사·짐 찾기
 export const HOTEL_DROP = 30;           // 숙소에 짐 맡기기
@@ -9,7 +10,11 @@ export const BAG_PICKUP = 30;           // 마지막 날 숙소에 들러 짐 �
 export const NIGHT_DEP = 5 * 60;         // 자정~새벽 5시 전 출발은 '마지막 날 밤' 비행기: 오는 날(s.end)은 비행기 날짜 전날, 그날 밤 숙소에서 나섬
 export const AIRPORTS = {
   tokyo:[{ code:'NRT', name:'나리타 공항', min:80 }, { code:'HND', name:'하네다 공항', min:40 }],
-  hksz:[{ code:'HKG', name:'홍콩 국제공항', min:{ hk:50, sz:120 } }, { code:'SZX', name:'선전 바오안 공항', min:{ hk:130, sz:50 } }]   // 다른 도시로 가면 국경 포함
+  hksz:[{ code:'HKG', name:'홍콩 국제공항', min:{ hk:50, sz:120 } },
+    // SZX: 선전 바오안 공항 '국제선 출발' 안내(url, 2026-12-16 확인) — 국제·지역 노선은 출발 3~4시간 전 도착 권장(rec: 짧은 쪽 3시간), 국제선 체크인 D·E 구역,
+    //   카운터 마감(close, 항공사 코드별 분, '' 그 밖): 중국남방 40·말레이시아·에미레이트·대한항공 60·그 밖 45분. 터미널 T3은 이 공항의 여객 터미널(안내 본문에는 없음)
+    { code:'SZX', name:'선전 바오안 공항', min:{ hk:130, sz:50 }, term:'T3', rec:180, recText:'공항 안내: 국제선은 출발 3~4시간 전 도착', desk:'국제선 체크인 D·E 구역', close:{ CZ:40, MH:60, EK:60, KE:60, '':45 },
+      url:'https://www.szairport.com/szairport/gjcfzy/202008/13aa8ef8c455432b929e5e825b8ff1ca.shtml' }]   // 다른 도시로 가면 국경 포함
 };
 
 // 출발·도착 공항 고르기 목록 (보관함 항공권): 한국 공항 + 여행지 공항. 쳐서 넣어도 됨
@@ -41,7 +46,48 @@ export function effFlight(f){
   return x;
 }
 // 오는 편 공항 (따로 안 골랐으면 도착 공항과 같음 — 홍콩 도착, 선전 출발처럼 다를 수 있음)
+//   예전 값만 볼 때 쓰는 것. 일정 계산·화면은 실제 오는 편 항공권을 먼저 보는 retAp(s)를 씀
 export const depAp = f => (f && (f.ap2 || f.ap)) || '';
+// 실제 오는 편 (s.fsegs, 함께 짜기로 공유): 가장 많은 사람이 타는 편, 같으면 이른 편
+export function backSeg(s){
+  return Object.values((s && s.fsegs) || {}).filter(x => x && x.dir === 'back' && x.fno)
+    .sort((a, b) => ((b.who || []).length - (a.who || []).length) || String((a.date || '') + (a.dep || '')).localeCompare(String((b.date || '') + (b.dep || ''))))[0] || null;
+}
+// 오는 편 출발 공항 (2026-12-16): ① 직접 고르거나 항공권으로 채운 값(s.flight.ap2) ② 실제 오는 편 항공권의 출발 공항
+//   ③ 둘 다 없으면 모름('') — 도착 공항이나 목록 첫 공항(HKG)으로 짐작하지 않고 화면에 '확인 필요'
+//   → { code, src:'set'|'ticket'|'', fno: 오는 편 편명(있으면) }
+export function retAp(s){
+  const f = (s && s.flight) || {}; const b = backSeg(s); const fno = b ? b.fno : '';
+  if(/^[A-Z]{3}$/.test(f.ap2 || '')) return { code:f.ap2, src:'set', fno };
+  if(b && /^[A-Z]{3}$/.test(b.from || '')) return { code:b.from, src:'ticket', fno };
+  return { code:'', src:'', fno };
+}
+// 오는 편 출발 공항 정보 (화면 이름·공항 ↔ 숙소 시간): 모르면 { unknown:true, name:'출발 공항(확인 필요)' }
+export const retAirport = s => depAirport((s && s.city) || '', retAp(s).code);
+// 일정 계산에 넘길 비행기 값: 오는 편 공항을 retAp로 정해 둠(ret:true면 departInfo가 ap2만 봄)
+export function retFlight(s){ const r = retAp(s); return Object.assign({}, (s && s.flight) || {}, { ap2:r.code, ret:true, rfno:r.fno }); }
+// 출발 공항 정보: 목록에 있으면 그 공항, 목록 밖(광저우 등)이면 이름만 두고, 모르면 '확인 필요'(공항이 하나뿐인 지역은 그 공항).
+//   목록 밖·모름은 공항 ↔ 숙소 시간을 모르므로 그 지역 공항 가운데 가장 먼 쪽·가장 이른 도착 권장으로 어림(늦지 않게)
+function depAirport(region, code){
+  const l = AIRPORTS[region] || []; const a = l.find(x => x.code === code); if(a) return a;
+  if(!code && l.length === 1) return l[0];
+  const cities = [...new Set(l.flatMap(x => typeof x.min === 'number' ? [] : Object.keys(x.min)))];
+  const far = c => Math.max(60, ...l.map(x => transferMin(x, c)));
+  const min = cities.length ? Object.fromEntries(cities.map(c => [c, far(c)])) : far('');
+  const rec = Math.max(EARLY, ...l.map(x => x.rec || 0));
+  return Object.assign({ code, name:code ? aptLabel(code) : '출발 공항(확인 필요)', min, rec }, code ? { other:true } : { unknown:true });
+}
+
+// 오는 날 공항 시각을 따로: 권장 공항 도착(rec)과 카운터 마감(close). z: departInfo 결과
+//   → { ap: '선전 바오안 공항 T3', rec, recWhy, close(없으면 null), closeWhy, unknown, other }
+export function departTimes(z){
+  if(!z || !z.ap) return null; const c = checkinClose(z.fno, z.ap); const al = airlineOf(z.fno);
+  const lead = z.lead || z.ap.rec || EARLY; const rec = z.rec != null ? z.rec : z.at - lead;
+  const recWhy = z.ap.unknown ? '출발 공항을 몰라 가장 이른 권장 시각으로 어림' : z.ap.recText || (lead === EARLY ? '국제선 2시간 30분 전' : `출발 ${minText(lead)} 전`);
+  return { ap:`${z.ap.name}${z.ap.term ? ' ' + z.ap.term : ''}`, rec, recWhy, close:c ? z.at - c.min : null,
+    closeWhy:c ? `${al ? al.name + ' ' : ''}출발 ${c.min}분 전 · ${c.src === 'airport' ? '공항 안내' : '항공사 안내'}` : '', unknown:!!z.ap.unknown, other:!!z.ap.other };
+}
+
 export const toMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
 // 오는 편 출발 시각(분, 마지막 날 0시 기준). 밤 비행기(NIGHT_DEP 전)는 다음 날 새벽이라 1440을 더함 (예: 00:55 → 1495)
 export const depMin = f => { const t = toMin(f && f.dep); return t != null && t < NIGHT_DEP ? t + 1440 : t; };
@@ -100,10 +146,13 @@ export function arriveInfo(f, region, city, base, o){
 }
 // 마지막 날: 출발 → 숙소에서 나서야 하는 시각(leave)·다닐 시간 (짐 찾으러 숙소에 들르는 30분 빼고)
 //   o: 숙소 → 공항 { time, min } — 시각을 넣었으면 그 시각에 나섬. 출발 1시간 30분 전에도 공항에 못 닿으면 late
+//   f.ret(retFlight로 만든 값)이면 오는 편 공항은 f.ap2만 봄 — 비었으면 '확인 필요'(ap.unknown)로 두고 HKG로 짐작하지 않음
+//   권장 공항 도착(rec) = 출발 − 공항이 권하는 시간(ap.rec, 없으면 2시간 30분). 체크인 마감은 항공사·공항마다 달라 airlines.js checkinClose
 export function departInfo(f, region, city, base, o){
   f = effFlight(f); const t = depMin(f); if(t == null) return null;
-  const ap = airportOf(region, depAp(f)); const tr = o && o.min ? o.min : transferMin(ap, city);
-  const set = !!(o && o.time != null && o.time < t); const leave = set ? o.time : t - EARLY - tr;
-  return { at:t, leave, transfer:tr, ap, cap:capBetween(DAY_START, leave - (f.itc ? 0 : BAG_PICKUP), base),   // 시내 체크인(f.itc)이면 짐은 아침에 미리 부침
-    ...(set ? { set:true } : {}), ...(set && leave + tr > t - 90 ? { late:true } : {}) };
+  const ap = f.ret ? depAirport(region, f.ap2 || '') : airportOf(region, depAp(f)); const tr = o && o.min ? o.min : transferMin(ap, city);
+  const lead = ap && ap.rec ? ap.rec : EARLY;
+  const set = !!(o && o.time != null && o.time < t); const leave = set ? o.time : t - lead - tr;
+  return { at:t, leave, transfer:tr, ap, rec:t - lead, lead, cap:capBetween(DAY_START, leave - (f.itc ? 0 : BAG_PICKUP), base),   // 시내 체크인(f.itc)이면 짐은 아침에 미리 부침
+    ...(f.rfno ? { fno:f.rfno } : {}), ...(set ? { set:true } : {}), ...(set && leave + tr > t - 90 ? { late:true } : {}) };
 }

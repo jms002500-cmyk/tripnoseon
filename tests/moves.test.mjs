@@ -80,7 +80,7 @@ test('보관함 초안: 교통 예약, 날짜·시각', () => {
 test('폰 캘린더: 집→공항은 한국 시각, 현지 이동은 현지 시각, 숙소→공항은 출발 일정에 합침', async () => {
   await D.loadRegion('hksz');
   try{
-    const s = trip({ city:'hksz', picked:{ hk_space:true }, flight:{ ap:'HKG', arr:'10:30', dep:'18:00' }, moves:[
+    const s = trip({ city:'hksz', picked:{ hk_space:true }, flight:{ ap:'HKG', ap2:'HKG', arr:'10:30', dep:'18:00' }, moves:[
       mv('go', { how:'abus', time:'05:30', min:70, to:'인천공항' }), mv('in', { how:'pick', time:'12:00', min:50, booked:true }),
       mv('x', { k:'etc', date:'2027-03-08', how:'bus', from:'홍콩', to:'선전' }), mv('out', { how:'taxi', time:'14:00' })] });
     const t = buildIcs(s, plan(s), [], NOW, { ap:'홍콩 국제공항', inHotel:'숙소', outHotel:'숙소' }).replace(/\r\n /g, '');   // 접은 줄 펴기

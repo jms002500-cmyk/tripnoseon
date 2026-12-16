@@ -7,6 +7,7 @@
 //   src    추천에서 온 것이면 추천 키(지워도 '숨김'으로 남겨 다시 추천하지 않음) / hide: 숨김
 import { packingFor } from './regions/hksz-guide.js';
 import { pickedPlaces } from './logic.js';
+import { tripPowerbank } from './airlines.js';
 
 export const PACK_CATS = [
   { key:'doc', label:'서류·돈', icon:'🛂' },
@@ -68,7 +69,9 @@ export function suggestPacking(s, wx){
   // 전자기기
   if(jp) add('plug', 'tech', '일본용 11자 어댑터(돼지코)', '일본은 100V에 납작한 두 핀 콘센트예요. 휴대폰 충전기는 대부분 그대로 써요. 사람 수만큼 있으면 편해요.');
   add('charger', 'tech', '충전기·케이블', '');
-  add('battery', 'tech', '보조배터리', '기내에만 들고 타요(부치는 짐에 넣으면 안 돼요).');
+  // 보조배터리: 이 여행에서 타는 항공사(s.fsegs)에 규칙이 있으면 그 규칙이 먼저 (js/airlines.js tripPowerbank)
+  { const pb = tripPowerbank(s.fsegs);
+    add('battery', 'tech', '보조배터리', pb ? `${pb.names.join('·')} 규칙${pb.same ? '' : '(첫 항공사 기준, 다른 항공사 안내도 확인)'}: ${pb.text}` : '기내에만 들고 타요(부치는 짐에 넣으면 안 돼요). 한 사람 2개까지, 기내에서 사용·충전은 안 돼요. 타는 항공사 규칙이 있으면 그게 먼저예요.'); }
   add('data', 'tech', '유심·eSIM 또는 포켓와이파이', '길찾기·번역을 계속 쓰니 데이터가 넉넉한 걸로.');
   // 옷·신발
   add('shoes', 'wear', '편한 운동화', '하루 1~2만 보 걷는 날이 많아요.');

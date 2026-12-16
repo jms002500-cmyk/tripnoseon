@@ -647,6 +647,12 @@ html[data-size="big"] .bar .prevbtn .pvt, html[data-size="bigger"] .bar .prevbtn
 .tnext{background:var(--surface); border:1.5px solid var(--day, var(--accent)); box-shadow:inset 5px 0 0 var(--day, var(--accent)); border-radius:14px; padding:14px 14px 14px 18px; display:flex; flex-direction:column; gap:6px}
 .tnext > b{font:400 24px/1.25 var(--f-display); overflow-wrap:anywhere}
 .tgo{display:block; text-align:center; text-decoration:none; padding:13px 16px; font-size:var(--fs-base); margin-top:4px}
+/* 길찾기: 선전 중국어 이름·주소 복사, 국경 넘는 구간 (js/golink.js) */
+.zhcopy{display:flex; flex-wrap:wrap; gap:0 14px; align-items:center; margin-top:2px}
+.zhcopy .link{min-height:var(--tap)}
+.zhtext{flex-basis:100%; font-size:var(--fs-md); color:var(--ink); overflow-wrap:anywhere}
+.gocross{display:block; margin-top:4px}
+.gocross > .fine{display:block}
 .tnext .ghost{align-self:flex-start}
 /* 🚇 홍콩 MTR 다음 열차 (views.js mtrBox) */
 .mtrbox{display:grid; gap:6px; border-top:1px solid var(--rule); padding-top:8px; min-width:0}

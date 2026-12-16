@@ -1,7 +1,7 @@
 // 계산만 하는 순수 함수 모음 (DOM을 건드리지 않음 → tests/에서 바로 테스트 가능)
 import { AREAS, PLACES, PACE, WD, REGION, disneyArea, cityOfArea, CITY_KO, EVENTS, EATS } from './data.js';
 import { ratesOf } from './ledger.js';
-import { arriveInfo, departInfo, capBetween } from './flight.js';
+import { arriveInfo, departInfo, capBetween, retFlight } from './flight.js';
 import { legOverride } from './moves.js';
 import { bestPrice } from './prices.js';
 import { bagCapCut, bagFirst } from './bags.js';
@@ -106,7 +106,8 @@ export function buildDays(s){
   const base = PACE[s.pace].hours;
   // 비행기 시간을 넣었으면 첫날은 시내에 나서는 시각부터, 마지막 날은 공항 가러 숙소를 나서기 전까지 (js/flight.js)
   //   공항~숙소 시간은 첫날은 처음 가는 도시, 마지막 날은 마지막 도시 기준 (홍콩 → 선전 순). 오가는 길(js/moves.js)에 시각·걸리는 시간을 넣었으면 그 값
-  const cs = tripCities(s); const A = arriveInfo(s.flight, s.city, cs[0] || '', base, legOverride(s, 'in')), Z = departInfo(s.flight, s.city, cs[cs.length - 1] || '', base, legOverride(s, 'out'));
+  //   오는 편 공항은 직접 고른 값 → 실제 오는 편 항공권 → 모르면 '확인 필요'(js/flight.js retAp, HKG로 짐작하지 않음)
+  const cs = tripCities(s); const A = arriveInfo(s.flight, s.city, cs[0] || '', base, legOverride(s, 'in')), Z = departInfo(retFlight(s), s.city, cs[cs.length - 1] || '', base, legOverride(s, 'out'));
   return dates.map((d, i) => {
     const kind = dates.length === 1 ? 'single' : i === 0 ? 'arrive' : i === dates.length-1 ? 'depart' : 'full';
     let cap = (kind === 'arrive' || kind === 'depart') ? Math.max(2, Math.round(base/2)) : base;

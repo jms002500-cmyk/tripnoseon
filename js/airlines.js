@@ -5,16 +5,18 @@ export const CHECKED = '2026-11-10';
 
 // online: [열림(출발 몇 시간 전), 닫힘 글]  counter: 공항 카운터 마감  icn: 인천공항 터미널  hkg: 홍콩공항 카운터 위치
 // carry: 기내 수하물  notes: 주의할 점  url: 공식 안내(체크인·수하물)  pb: 보조배터리 기내 사용 (국적사 자체 규정)
+// close: 카운터 마감(출발 몇 분 전) — 숫자면 어느 공항이든, { 공항 코드: 분 }이면 그 공항에서만 (공항 안내가 먼저, js/flight.js AIRPORTS의 close)
+// pbRule·pbUrl: 그 항공사 보조배터리 규칙 전체(항공사 공식 안내). 있으면 나라·공항 일반 규정보다 먼저 보여 줌 (powerbankFor)
 export const AIRLINES = {
   KE:{ name:'대한항공', online:[48, '1시간 전'], counter:'국제선 출발 1시간 전 마감', icn:'T2',
     notes:['미국·캐나다 노선은 온라인 체크인이 출발 24시간 전부터예요.', '온라인 체크인을 해도 출발 1시간 전까지 출국장에 들어가지 않으면 체크인이 자동 취소돼요.'],
-    pb:'2026년 1월 26일부터 기내에서 보조배터리 사용(충전) 금지',
+    pb:'2026년 1월 26일부터 기내에서 보조배터리 사용(충전) 금지', close:60,
     url:{ checkin:'https://www.koreanair.com/at/ko/airport/check-in/pre-check-in/online-check-in', counter:'https://www.koreanair.com/contents/plan-your-travel/check-in/counter-check-in/airport-counter?hl=ko' } },
   OZ:{ name:'아시아나항공', online:[48, '1시간 전'], counter:'인천·김포·나리타·하네다·홍콩 등 출발 50분 전 마감(공항마다 40~60분 전)', icn:'T2',
     notes:['미주 노선은 온라인 체크인이 출발 24시간 전부터예요.', '국제선은 출발 최소 2시간 전 공항 도착을 권해요.'],
     pb:'2026년 1월 26일부터 기내에서 보조배터리 사용(충전) 금지',
     url:{ checkin:'https://m.flyasiana.com/C/GB/KO/contents/online-check-in', counter:'https://m.flyasiana.com/C/KR/KO/contents/check-in-procedure-international-flights' } },
-  HX:{ name:'홍콩항공', online:[48, '1시간 30분 전'], counter:'홍콩공항: 출발 3시간 전 열고 60분 전 마감', gate:'탑승구 출발 20분 전 마감',
+  HX:{ name:'홍콩항공', online:[48, '1시간 30분 전'], counter:'홍콩공항: 출발 3시간 전 열고 60분 전 마감', gate:'탑승구 출발 20분 전 마감', close:{ HKG:60 },
     hkg:'홍콩공항 터미널 2(T2) Q열 카운터 (2026년 5월 27일부터, 셀프 체크인은 R열 등)',
     notes:['홍콩역·구룡역 공항철도 시내 체크인 셀프 시설: 홍콩역 06:00~19:00, 구룡역 06:00~15:00.'],
     url:{ checkin:'https://m.hongkongairlines.com/html_en/checkin/checkin_index.html', counter:'https://www.hongkongairlines.com/en_HK/airport-information/hong-kong/check-in' } },
@@ -88,9 +90,18 @@ const BAG = {
 };
 Object.entries(BAG).forEach(([k, v]) => { const a = AIRLINES[k]; if(!a) return; const { url, ...rest } = v; Object.assign(a, rest); if(url) a.url = Object.assign({}, a.url, url); });
 
+// 보조배터리 — 항공사 규칙 (2026-12-16 항공사 공식 안내 확인): 이 항공사를 타면 아래 나라·공항 규정보다 먼저 보여 줌
+//   대한항공 '운송 제한 물품'(100Wh 이하 1인 2개, 100~160Wh는 승인·합쳐 2개, 단락 방지·선반 보관 금지·기내 사용·충전 금지, 위탁 금지)
+//   홍콩항공 'Hand Carry Baggage'(1인 2개·각 100Wh 이하, 단락 방지, 기내 휴대만, 머리 위 선반 금지, 기내 충전·사용 금지)
+//   카메라 등 '교체용 배터리' 5개와 헷갈리지 않게 보조배터리 개수만 적음
+export const PB_CHECKED = '2026-12-16';
+export const PB_RULE = '각 100Wh 이하·한 사람 2개까지 · 단자 합선 방지(절연테이프를 붙이거나 한 개씩 비닐 지퍼백에) · 부치는 짐에 넣지 말고 기내에 들고만 타요 · 머리 위 선반에 두지 말고 앞 좌석 아래·좌석 주머니에 · 기내에서 사용·충전 금지';
+Object.assign(AIRLINES.KE, { pbRule:PB_RULE, pbUrl:'https://www.koreanair.com/contents/plan-your-travel/baggage/restricted-item?hl=ko' });
+Object.assign(AIRLINES.HX, { pbRule:PB_RULE, pbUrl:'https://content.hongkongairlines.com/en_CA/fly-with-us/baggage/handcarry' });
 // 보조배터리 — 출발지 규정 (한국 국토교통부·홍콩 민항처·중국 민항국)
+//   한국은 2026년 4월 20일부터 1인 2개 (ICAO 지침 개정, 대한민국 정책브리핑 2026-05-08). 예전 '5개'는 교체용 배터리 기준이라 뺌
 export const POWERBANK = {
-  KR:'한국 출발: 부치는 짐에 넣으면 안 되고 들고 타요. 100Wh 이하 5개까지, 단자를 절연테이프로 막거나 비닐(지퍼백)에 넣고, 머리 위 선반에 두지 말고, 기내에서 충전하지 마세요(국토교통부).',
+  KR:'한국 출발: 부치는 짐에 넣으면 안 되고 들고 타요. 100Wh 이하 한 사람 2개까지(2026년 4월 20일부터), 단자를 절연테이프로 막거나 비닐(지퍼백)에 넣고, 머리 위 선반에 두지 말고, 기내에서 사용·충전하지 마세요.',
   HK:'홍콩 출발·도착: 한 사람 2개까지, 기내에서 충전 금지, 홍콩 항공사는 머리 위 선반 보관 금지(홍콩 민항처, 2026년 3월 28일부터).',
   CN:'중국 본토(선전 등): 3C 표시가 없거나 리콜된 보조배터리는 중국 국내선에 못 가져가요(2025년 6월 28일부터). 3C 표시가 있는 걸 챙기세요.'
 };
@@ -126,4 +137,24 @@ export const onlineText = a => a && a.online ? `출발 ${a.online[0]}시간 전�
 export function powerbankRules(from, to){
   const R = [REGION_OF[from], REGION_OF[to] === 'HK' ? 'HK' : ''].filter(Boolean);
   return [...new Set(R)].map(r => POWERBANK[r]);
+}
+// 화면에 보일 보조배터리 줄: 항공사 규칙이 먼저(있으면 '항공사 규칙이 먼저예요'), 그다음 나라·공항 규정
+//   → [{ text, url?, air:true? }]
+export function powerbankFor(fno, from, to){
+  const a = airlineOf(fno); const out = [];
+  if(a && a.pbRule) out.push({ text:`${a.name} 규칙(먼저 지켜요, ${+PB_CHECKED.slice(5, 7)}월 ${+PB_CHECKED.slice(8)}일 항공사 안내 확인): ${a.pbRule}`, url:a.pbUrl, air:true });
+  else if(a && a.pb) out.push({ text:`${a.name}: ${a.pb}`, air:true });
+  return out.concat(powerbankRules(from, to).map(text => ({ text })));
+}
+// 이 여행에서 타는 편(s.fsegs)의 항공사 보조배터리 규칙: 준비물·출발 전 할 일 안내용. 없으면 null
+export function tripPowerbank(fsegs){
+  const L = [...new Set(Object.values(fsegs || {}).filter(x => x && x.fno).map(x => airlineCode(x.fno)))].map(c => AIRLINES[c]).filter(a => a && a.pbRule);
+  return L.length ? { names:L.map(a => a.name), text:L[0].pbRule, same:L.every(a => a.pbRule === L[0].pbRule) } : null;
+}
+// 카운터 마감: 공항 안내(ap.close, 항공사 코드별) → 항공사 안내(close) 순. → { min: 출발 몇 분 전, src:'airport'|'airline' } 또는 null
+export function checkinClose(fno, ap){
+  const code = airlineCode(fno); const a = AIRLINES[code]; const apc = ap && ap.code;
+  if(ap && ap.close && code){ const m = ap.close[code] ?? ap.close['']; if(m > 0) return { min:m, src:'airport' }; }
+  const c = a && a.close; const m = typeof c === 'number' ? c : c && apc ? c[apc] : null;
+  return m > 0 ? { min:m, src:'airline' } : null;
 }

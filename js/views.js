@@ -28,7 +28,7 @@ import { mapSVG } from './map.js';
 import { REQS, SAYS, ASKS, REPLIES, talkOf, talkWords } from './asktalk.js';
 import { nearbyOf, googleNearUrl, amapNearUrl, nearDirUrl, amapDirUrl, WALK_KM } from './nearby.js';
 import { ASK_KINDS, askKindOf, askGroups, askOrder, askRecItem, askTalkCurs, askCount, askLastList, askPrompt, receiptLine, askKeys, AI_SITES, ASK_KEY_PAGE, QUICK_TRANSLATE, quickHref, quickNote, planPrompt, aiToPick } from './askai.js';
-import { FLIGHT_WAYS, effFlight, depAp, AIRPORTS, AFTER_LANDING, airportOf, toMin, koTime, minText as fminText, hrText, flightLinks, normFno, APT_LIST, aptLabel, beforeFlight, CHECKIN_BEFORE } from './flight.js';
+import { FLIGHT_WAYS, effFlight, depAp, AIRPORTS, AFTER_LANDING, airportOf, toMin, koTime, minText as fminText, hrText, flightLinks, normFno, APT_LIST, aptLabel, beforeFlight, CHECKIN_BEFORE, retAp, retAirport, departTimes } from './flight.js';
 const nightTag = m => m >= 1440 ? '(다음 날 새벽)' : '';   // 밤 비행기(flight.js depMin)
 import { bookingRows, flightDir, PLACE_KINDS, bookingSpendOf, fnoKey } from './bookings.js';
 import { dayAgenda, nextUp } from './agenda.js';
@@ -51,11 +51,20 @@ import { moveDay, bagChoices, checkoutList } from './bags.js';
 import { catchUp } from './catchup.js';
 import { recordOf, MAX_DAY_PHOTOS } from './record.js';
 import { esc, chip, badge, gmap, gdir } from './ui.js';
+import { legLink } from './golink.js';
+// 길찾기 링크 (js/golink.js): 선전 안은 가오더 지도 + 확인된 중국어 이름·주소 복사, 국경 넘는 구간은 안내 + '넘은 뒤 지금 위치에서', 그 밖은 구글 지도
+//   label·cls는 코드에 적은 글(사용자 글은 esc해서 넘김). show: 중국어 글을 화면에도 보여 줌(오늘 화면)
+function goLink(s, from, to, label, cls, show){
+  const L = legLink(s, from, to); if(!L) return '';
+  const zh = L.zh ? `<span class="zhcopy">${show ? `<span class="zhtext" lang="zh-Hans">${esc([L.zh.name, L.zh.addr].filter(Boolean).join(' · '))}</span>` : ''}${L.zh.name ? `<button type="button" class="link" data-copy="${esc(L.zh.name)}" data-copymsg="중국어 이름을 복사했어요. 가오더·디디에 붙여 넣거나 기사님께 보여 주세요.">📋 중국어 이름 복사</button>` : ''}${L.zh.addr ? `<button type="button" class="link" data-copy="${esc(L.zh.addr)}" data-copymsg="중국어 주소를 복사했어요. 가오더·디디에 붙여 넣거나 기사님께 보여 주세요.">📋 중국어 주소 복사</button>` : ''}</span>` : '';
+  if(L.kind === 'cross') return `<span class="gocross"><span class="fine">🛂 ${L.toCity === 'sz' ? '홍콩 → 선전' : '선전 → 홍콩'} 국경을 넘는 구간이라 한 번에 찾지 않아요. 넘는 곳·방법은 국경 안내(🛂)를 보고, 넘은 뒤에 눌러 지금 위치에서 찾아요.</span><a class="${cls}" href="${esc(L.url)}" target="_blank" rel="noopener">국경 넘은 뒤 ${esc(to.name)}까지 (${L.app}) ↗</a>${zh}</span>`;
+  return `<a class="${cls}" href="${esc(L.url)}" target="_blank" rel="noopener">${label}${L.kind === 'amap' ? ' · 가오더 지도' : ''} ↗</a>${zh}`;
+}
 import { safeMapUrl, safeHttpsUrl, nearestArea, FAR_KM } from './gimport.js';
 import { gsaveUrl, gsaveList, isSaved } from './gsave.js';
 import { docsOf, docLabel } from './docs.js';
 import { travellers, paxOf, PAX_KINDS } from './pax.js';
-import { airlineOf, airlineCode, onlineText, powerbankRules, checkinState, CHECKED as AL_CHECKED } from './airlines.js';
+import { airlineOf, airlineCode, onlineText, powerbankFor, checkinState, checkinClose, CHECKED as AL_CHECKED } from './airlines.js';
 import { askKeyNow } from './askai.js';
 
 export function partyText(s){
@@ -546,7 +555,7 @@ const FLREAD = `<label class="flread" for="flreadfile" data-dropread="where">�
 function airlineBox(fno, from, to, bag){
   const a = airlineOf(fno); const code = airlineCode(fno); if(!code) return '';
   const row = (k, v) => v ? `<li><span>${k}</span><b>${esc(v)}</b></li>` : '';
-  const pbs = powerbankRules(from, to).concat(a && a.pb ? [`${a.name}: ${a.pb}`] : []);
+  const pbs = powerbankFor(fno, from, to);   // 항공사 규칙이 먼저 (js/airlines.js)
   const body = a ? `<ul class="facts alfacts">
       ${row('온라인 체크인', a.online ? onlineText(a) : '앱·공항에서 (아래 안내)')}${row('공항 카운터', a.counter)}${row('탑승구', a.gate)}
       ${row('인천공항', a.icn ? `제${a.icn.slice(1)}여객터미널(${a.icn})` : '')}${row('홍콩공항', a.hkg)}${row('기내 수하물', a.carry || '항공사 수하물 안내를 보세요')}${row('내 위탁 수하물', bag ? `${bag} (확인서에 적힌 대로)` : '')}${row(bag ? '위탁 기준' : '위탁 수하물', a.checked ? `${a.checked}${bag ? '' : ' — 내 운임은 확인서·예약 화면에서'}` : bag ? '' : '운임마다 달라요 — 확인서·예약 화면을 보세요')}
@@ -555,7 +564,7 @@ function airlineBox(fno, from, to, bag){
   const links = a ? Object.entries(a.url || {}).map(([k, u]) => `<a class="link" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${({ checkin:'체크인 공식 안내', counter:'공항 카운터 안내', baggage:'수하물 공식 안내' })[k] || '공식 안내'} ↗</a>`).join('')
     : `<a class="link" href="https://www.google.com/search?q=${encodeURIComponent(`${normFno(fno) || fno} 온라인 체크인 수하물`)}" target="_blank" rel="noopener noreferrer">체크인·수하물 찾아보기 (구글) ↗</a>`;
   return `<details class="alinfo"><summary>🧾 ${esc(a ? a.name : code)} 체크인·수하물 안내</summary>${body}
-    ${pbs.length ? `<p class="fine"><b>🔋 보조배터리</b></p>${pbs.map(x => `<p class="fine">· ${esc(x)}</p>`).join('')}` : ''}
+    ${pbs.length ? `<p class="fine"><b>🔋 보조배터리</b>${pbs[0].air ? ' · 타는 항공사 규칙이 먼저예요' : ''}</p>${pbs.map(x => `<p class="fine">· ${x.air ? `<b>${esc(x.text)}</b>` : esc(x.text)}${x.url ? ` <a class="link" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">항공사 안내 ↗</a>` : ''}</p>`).join('')}` : ''}
     <span class="mvtt">${links}</span>
     <p class="fine">${a ? `${AL_CHECKED.slice(0, 4)}년 ${+AL_CHECKED.slice(5, 7)}월 ${+AL_CHECKED.slice(8)}일에 항공사·공항·정부 공식 누리집에서 확인했어요. 운임·노선마다 다를 수 있으니 출발 전 항공사 안내를 한 번 더 보세요.` : ''}</p>
   </details>`;
@@ -592,8 +601,9 @@ function fsegBox(s){
 function flightBox(s, days){
   const f = s.flight || {}; const aps = AIRPORTS[s.city] || []; const first = days[0], last = days[days.length - 1];
   const way = ['out', 'back'].includes(f.way) ? f.way : '';
-  const apSel = (id, key, label, cur) => `<label for="${id}">${label}<select id="${id}" data-flight="${key}">${aps.map(x => `<option value="${x.code}"${cur === x.code ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
-  const ap1 = f.ap || (aps[0] || {}).code, ap2 = f.ap2 || ap1;
+  // 오는 편 공항(ap2): 직접 고른 값 → 실제 오는 편 항공권 → 모르면 '확인 필요' (js/flight.js retAp, HKG로 짐작하지 않음). 목록 밖 공항도 그대로 보여 줌
+  const apSel = (id, key, label, cur, ask) => `<label for="${id}">${label}<select id="${id}" data-flight="${key}">${ask && !cur ? '<option value="" selected>출발 공항 확인 필요</option>' : ''}${cur && !aps.some(x => x.code === cur) ? `<option value="${esc(cur)}" selected>${esc(aptLabel(cur))}</option>` : ''}${aps.map(x => `<option value="${x.code}"${cur === x.code ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
+  const ap1 = f.ap || (aps[0] || {}).code, R2 = retAp(s), ap2 = R2.code;
   const a = first.arrive, z = last.depart;
   const lines = [];
   { const go = (s.moves || []).find(m => m.k === 'go'); const b = beforeFlight(f, go && go.min, go && go.time);
@@ -605,8 +615,11 @@ function flightBox(s, days){
     const k = last.key; const [y, mo, dd] = k.split('-').map(Number); const nx = new Date(Date.UTC(y, mo - 1, dd + 1));
     lines.push(`자정 넘어 출발하는 밤 비행기로 계산해요: <b>${+k.slice(5, 7)}/${+k.slice(8)} 밤</b>에 숙소에서 나가 ${nx.getUTCMonth() + 1}/${nx.getUTCDate()} ${esc(f.dep)}에 출발. 비행기 날짜가 이와 다르면 '오는 날'을 비행기 날짜 전날로 맞춰 주세요(그 밤 숙소는 필요 없어요).`);
   }
-  if(z) lines.push(z.leave < 0 ? '출발이 새벽이에요. 자정을 넘기는 비행기면 오는 날을 하루 앞당겨 주세요.'
-    : `마지막 날 ${koTime(z.at)}${nightTag(z.at)} 출발 → 2시간 30분 전 공항 도착, 숙소에서 공항까지 약 ${fminText(z.transfer)} → <b>${koTime(z.leave)}에 숙소에서 나가요</b>.${last.cap > 0 ? ` 그 전에 약 ${hrText(last.cap)} 다닐 수 있어요.` : ' 이날은 짐 싸고 공항 가는 날로 둘게요.'}`);
+  if(z){ const T = departTimes(z);
+    if(T.unknown) lines.push(`<b>⚠️ 오는 편 출발 공항을 아직 몰라요.</b> 오는 편 항공권을 넣거나 아래 '출발 공항'을 골라 주세요. 그 전까지는 늦지 않게 가장 먼 공항 기준으로 어림해요.`);
+    else if(T.other) lines.push(`${esc(T.ap)}은 앱에 공항 ↔ 숙소 시간이 없어 가장 먼 공항 기준으로 어림해요.`);
+    lines.push(z.leave < 0 ? '출발이 새벽이에요. 자정을 넘기는 비행기면 오는 날을 하루 앞당겨 주세요.'
+    : `마지막 날 ${koTime(z.at)}${nightTag(z.at)} ${esc(T.ap)} 출발${z.fno ? `(${esc(z.fno)})` : ''} → <b>${koTime(T.rec)}까지 공항 도착 권장</b>(${esc(T.recWhy)})${T.close != null ? ` · <b>체크인 마감 ${koTime(T.close)}</b>(${esc(T.closeWhy)})` : ' · 체크인 마감은 항공사 안내 확인'}, 숙소에서 공항까지 약 ${fminText(z.transfer)} → <b>${koTime(z.leave)}에 숙소에서 나가요</b>.${last.cap > 0 ? ` 그 전에 약 ${hrText(last.cap)} 다닐 수 있어요.` : ' 이날은 짐 싸고 공항 가는 날로 둘게요.'}`); }
   return `<div class="box">
     <h2>비행기<small>편·예약·시간 · 몰라도 돼요</small></h2>
     ${fsegBox(s)}
@@ -614,7 +627,7 @@ function flightBox(s, days){
     ${Object.values(s.fsegs || {}).some(x => x && x.fno) ? `<p class="fine">✈️ 위 항공권 편으로 공항·시간을 채웠어요. 일정은 이 값으로 계산해요.${['out', 'back'].filter(d => !Object.values(s.fsegs || {}).some(x => x && x.dir === d) && (d === 'out' ? way !== 'back' : way !== 'out')).map(d => ` ${d === 'out' ? '가는' : '오는'} 편 항공권은 아직 없어요 — 넣거나 아래에서 직접 적어 주세요.`).join('')}</p><details class="flman" data-v="flman"${VOPEN.has('flman') || ['out', 'back'].some(d => !Object.values(s.fsegs || {}).some(x => x && x.dir === d) && (d === 'out' ? way !== 'back' : way !== 'out')) ? ' open' : ''}><summary>✏️ 공항·시간 직접 고치기 <small>항공권과 다르게 계산하고 싶을 때만</small></summary>` : ''}
     <div class="chips" role="group" aria-label="항공권 종류">${FLIGHT_WAYS.map(([k, l]) => chip('flway', k, l, way === k)).join('')}</div>
     ${way ? `<p class="fine">${way === 'out' ? '돌아오는 비행기가 없어요(배·기차로 다른 곳으로 가거나 아직 안 정함). 마지막 날은 반나절로 계산해요. 돌아오는 길은 일정 단계 \'오가는 길\'에 따로 넣을 수 있어요.' : '가는 비행기가 없어요(다른 곳에서 넘어오거나 배·기차로 옴). 첫날은 반나절로 계산해요.'}</p>` : ''}
-    ${aps.length > 1 ? `<div class="dates">${way !== 'back' ? apSel('fap', 'ap', way ? '공항' : '도착 공항', ap1) : ''}${way !== 'out' ? apSel('fap2', 'ap2', way ? '공항' : '출발 공항', ap2) : ''}</div>` : ''}
+    ${aps.length > 1 ? `<div class="dates">${way !== 'back' ? apSel('fap', 'ap', way ? '공항' : '도착 공항', ap1) : ''}${way !== 'out' ? apSel('fap2', 'ap2', way ? '공항' : '출발 공항', ap2, true) : ''}</div>` : ''}
     ${way !== 'back' ? `<div class="dates">
       <label for="fodep">가는 편 출발 <small>한국</small><input id="fodep" type="text" inputmode="numeric" maxlength="5" placeholder="예: 1430" list="hhmm" data-hhmm autocomplete="off" spellcheck="false" value="${esc(f.odep || '')}" data-flight="odep"></label>
       <label for="farr">첫날 도착 <small>현지</small><input id="farr" type="text" inputmode="numeric" maxlength="5" placeholder="예: 1430" list="hhmm" data-hhmm autocomplete="off" spellcheck="false" value="${esc(f.arr || '')}" data-flight="arr"></label>
@@ -642,7 +655,7 @@ function airportLegsBox(s){
 export function wayWhere(s, P, k){
   const f = effFlight(s.flight); const D = (P || plan(s)).days; const hotel = k === 'in' ? D[0] && D[0].to : k === 'out' ? D.length && D[D.length - 1].from : null;
   const city = hotel ? (AREAS[hotel.key || hotel.area] || {}).city || '' : '';
-  return { region:s.city, ap:k === 'in' ? f.ap || (AIRPORTS[s.city] || [])[0] && AIRPORTS[s.city][0].code : k === 'out' ? depAp(f) || (AIRPORTS[s.city] || [])[0] && AIRPORTS[s.city][0].code : 'ICN', city:city || (s.cityOnly || '') };
+  return { region:s.city, ap:k === 'in' ? f.ap || (AIRPORTS[s.city] || [])[0] && AIRPORTS[s.city][0].code : k === 'out' ? retAp(s).code : 'ICN', city:city || (s.cityOnly || '') };
 }
 // 여행 날짜 날씨: 지난 10년 같은 날짜 평균 + (16일 안이면) 예보
 function weatherBox(s){
@@ -1315,7 +1328,7 @@ const departLine = d => !d.depart || d.depart.leave < 0 ? '공항 가기 전 숙
 // 보관함 항공권 편명 → 운항 상태 바로가기 (dir 'out' 가는 편 / 'back' 오는 편)
 function flightRowLinks(s, dir){
   const L = bookings(s.vault).filter(it => it.kind === 'flight' && normFno(it.fno) && flightDir(s, it) === dir)
-    .flatMap(it => flightLinks(it.fno, (dir === 'back' ? depAp(s.flight) : (s.flight || {}).ap) || it.ap, dir));
+    .flatMap(it => flightLinks(it.fno, (dir === 'back' ? it.from || retAp(s).code : (s.flight || {}).ap) || it.ap, dir));
   return L.length ? `<span class="mvtt">🛫 ${L.map(l => `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>`).join('')}</span>` : '';
 }
 function agendaBox(s, d, P, live){
@@ -1391,7 +1404,7 @@ function prepBox(s, where){
 /* ---------- 오가는 길 (js/moves.js) ---------- */
 // 기본 이름: 도착 공항, 첫날 가는 숙소, 마지막 날 나서는 숙소
 export function moveCtx(s, P){
-  const ef = effFlight(s.flight); const on = !!(ef.arr || ef.dep); const ap = on ? airportOf(s.city, ef.ap) : null, ap2 = on ? airportOf(s.city, depAp(ef)) : null; const D = P.days;
+  const ef = effFlight(s.flight); const on = !!(ef.arr || ef.dep); const ap = on ? airportOf(s.city, ef.ap) : null, ap2 = on ? retAirport(s) : null; const D = P.days;
   return { ap:ap ? ap.name : '', ap2:ap2 ? ap2.name : '', inHotel:D.length && D[0].to ? D[0].to.name : '', outHotel:D.length && D[D.length - 1].from ? D[D.length - 1].from.name : '' };
 }
 // 이동 한 줄: 시각 | 수단 · 출발 → 도착 · 걸리는 시간 · 예약함 (+ 작은 글씨)
@@ -1551,7 +1564,8 @@ function dayMoves(s, d, ctx, part){
     const z = d.depart && d.depart.leave >= 0 ? d.depart : null;
     if(z && !of('out').length) rows.push(mvLi(z.leave, `🧳 <b>숙소에서 공항으로</b> · 약 ${fminText(z.transfer)}`, '짐 찾는 30분 포함해서 그 전까지만 짰어요'));
     of('out').forEach(m => rows.push(moveLi(m, ctx, [guessMin(m, z), z ? '짐 찾는 30분 포함해서 그 전까지만 짰어요' : ''], s)));
-    if(z) rows.push(mvLi(z.at, `✈️ ${esc(z.ap.name)} 출발`, '2시간 30분 전 공항 도착 기준', false, flightRowLinks(s, 'back') + docBtns(s, docsOf(s, { flight:'back' }))));
+    if(z){ const T = departTimes(z);
+      rows.push(mvLi(z.at, `✈️ ${esc(T.ap)} 출발${z.fno ? ` · ${esc(z.fno)}` : ''}`, `${koTime(T.rec)}까지 공항 도착 권장(${esc(T.recWhy)})${T.close != null ? ` · 체크인 마감 ${koTime(T.close)}(${esc(T.closeWhy)})` : ''}`, false, flightRowLinks(s, 'back') + docBtns(s, docsOf(s, { flight:'back' })))); }
     if(z && z.late) warn.push('이 시각에 나서면 출발 1시간 30분 전에도 공항에 못 닿을 수 있어요. 더 일찍 나서는 걸 알아보세요.');
     { const ra = z ? toMin(effFlight(s.flight).rarr) : null;   // 오는 편 한국 도착 (한국 시각)
       if(ra != null){ const seg = Object.values(s.fsegs || {}).find(x => x && x.dir === 'back' && x.to); rows.push(mvLi(ra, `🛬 ${esc(seg ? (APT_LIST.find(x => x.code === seg.to) || {}).name || seg.to : '한국')} 도착`, '입국·짐 찾기 뒤 집으로', true)); } }
@@ -1655,11 +1669,11 @@ export function vPlan(s){
       const tight = !d.full && (T.travelMin || mvMin) && d.used + (T.travelMin + mvMin) / 60 > d.cap + 1 + (d.cross && !d.start ? 2 : 0);   // 하루 끝은 다닐 시간 + 2시간 30분(js/flight.js dayEnd): 식사 1시간 30분을 빼면 이동 여유 1시간. 국경 넘는 날은 뺀 2시간이 이동 시간(국경 구간)에도 들어 있어 두 번 세지 않게
       const back = d.start && d.cross ? d.items.filter(p => { const c = placeCity(p); return c && c !== (AREAS[d.to && (d.to.key || d.to.area)] || {}).city; }) : [];   // 짐을 먼저 옮기는데 떠나온 도시 장소가 남아 있음
       const body = d.full
-        ? `<div class="fullday${whoDim(s, d.full)}"><b>${esc(d.full.name)}</b>${whoTag(s, d.full)}<span>하루 종일 · ${esc(d.full.note || '')}</span><a class="link" href="${esc(gdir(d.from, d.full))}" target="_blank" rel="noopener">숙소에서 ${T.legs[0] ? `약 ${minText(T.legs[0].min)} · ${esc(T.legs[0].mode)} · ` : ''}길찾기 ↗</a>${docBtns(s, docsOf(s, { place:d.full.id }))}${closedOn(d.full, d) ? '<p class="warnline">이날은 쉬는 날이에요. 다른 날로 옮겨 주세요.</p>' : (d.wd === 0 || d.wd === 6) ? '<p class="warnline">주말이라 많이 붐벼요. 평일로 옮길 수 있으면 옮겨 보세요.</p>' : ''}</div>${mealsNear(s, d)}`
+        ? `<div class="fullday${whoDim(s, d.full)}"><b>${esc(d.full.name)}</b>${whoTag(s, d.full)}<span>하루 종일 · ${esc(d.full.note || '')}</span>${goLink(s, d.from, d.full, `숙소에서 ${T.legs[0] ? `약 ${minText(T.legs[0].min)} · ${esc(T.legs[0].mode)} · ` : ''}길찾기`, 'link')}${docBtns(s, docsOf(s, { place:d.full.id }))}${closedOn(d.full, d) ? '<p class="warnline">이날은 쉬는 날이에요. 다른 날로 옮겨 주세요.</p>' : (d.wd === 0 || d.wd === 6) ? '<p class="warnline">주말이라 많이 붐벼요. 평일로 옮길 수 있으면 옮겨 보세요.</p>' : ''}</div>${mealsNear(s, d)}`
         : d.items.length
           ? `<ol class="stops">${d.items.map((p, j) => { const cl = closedOn(p, d);
               const prev = j ? d.items[j-1] : (d.start || d.from);
-              return `<li${whoDim(s, p) ? ' class="whodim"' : ''}><span class="num">${j+1}</span><div class="sbody"><b>${d.main && d.main.id === p.id ? '🎯 ' : ''}${ML[p.id] ? '🍴 ' : ''}${esc(p.name)}</b><span>${ML[p.id] ? `${ML[p.id]} · ` : ''}${esc(AREAS[p.area].name)} · 약 ${hrText(p.hours)}${cl ? ` · <span class="closed">이날 휴무예요</span>` : ''}</span><a class="link" href="${esc(gdir(prev, p))}" target="_blank" rel="noopener">${j ? '앞 장소에서' : '숙소에서'} ${T.legs[j] ? `약 ${minText(T.legs[j].min)} · ${esc(T.legs[j].mode)} · ` : ''}길찾기 ↗</a>${docBtns(s, docsOf(s, { place:p.id }))}${voteBar(s, p)}</div>${d.locked ? '' : moveSelect(p, P.days, s.assign[p.id])}</li>`; }).join('')}</ol>`
+              return `<li${whoDim(s, p) ? ' class="whodim"' : ''}><span class="num">${j+1}</span><div class="sbody"><b>${d.main && d.main.id === p.id ? '🎯 ' : ''}${ML[p.id] ? '🍴 ' : ''}${esc(p.name)}</b><span>${ML[p.id] ? `${ML[p.id]} · ` : ''}${esc(AREAS[p.area].name)} · 약 ${hrText(p.hours)}${cl ? ` · <span class="closed">이날 휴무예요</span>` : ''}</span>${goLink(s, prev, p, `${j ? '앞 장소에서' : '숙소에서'} ${T.legs[j] ? `약 ${minText(T.legs[j].min)} · ${esc(T.legs[j].mode)} · ` : ''}길찾기`, 'link')}${docBtns(s, docsOf(s, { place:p.id }))}${voteBar(s, p)}</div>${d.locked ? '' : moveSelect(p, P.days, s.assign[p.id])}</li>`; }).join('')}</ol>`
           : `<p class="empty">${d.kind === 'arrive' ? '도착해서 짐 풀고 숙소 근처를 가볍게 걷기 좋은 날이에요.' : d.kind === 'depart' ? departLine(d) : '아직 비어 있어요. 장소를 더 담거나 쉬는 날로 두세요.'}</p>`;
       return `<article class="day${d.locked ? ' locked' : ''}" style="--day:${col}">
         <header>${badge(d.i)}<div><h3>${d.i+1}일차 · ${d.label}${d.locked ? ' <span class="lockb">🔒 확정</span>' : ''}</h3><p>${d.full || d.cap > 0 || d.used > 0 || (!d.arrive && !d.depart) ? `${kindLabel(d.kind)} · ` : ''}${d.full ? '하루 종일' : d.cap > 0 || d.used > 0 ? `${hrText(d.used)} / 약 ${hrText(d.cap)}` : d.arrive ? '도착해서 쉬는 날' : d.depart ? '짐 싸고 공항 가는 날' : '쉬는 날'}${T.travelMin ? ` · 이동 약 ${minText(T.travelMin)}` : ''}${(r => r ? ` · 예보 ${esc(r.text || '')}${probText(r) ? `${r.psr ? ' · ' : ' '}${esc(probText(r))}` : ''}` : '')(dayRain(wxOf(s, P), ymdStr(d.date)))}</p></div></header>
@@ -1721,7 +1735,7 @@ function mealsNear(s, d){
   if(!d.meals || !d.meals.length) return '';
   return `<div class="mealsnear"><p class="fine">🍴 <b>${esc(d.full.name)}</b> 가는 날 먹을 곳 ${d.meals.length}곳 · 하루 종일 일정이라 시간에는 안 넣어요</p>
     <ul class="implist flist">${d.meals.map(p => `<li class="imp"><div class="sbody"><b>${esc(p.name)}</b><span>${esc(distText(dist(d.full, p)))}${grBit(p.id)}</span>
-      <span class="lacts"><a class="link" href="${esc(gdir(d.full, p))}" target="_blank" rel="noopener">${esc(d.full.name)}에서 길찾기 ↗</a></span></div></li>`).join('')}</ul></div>`;
+      <span class="lacts">${goLink(s, d.full, p, `${esc(d.full.name)}에서 길찾기`, 'link')}</span></div></li>`).join('')}</ul></div>`;
 }
 // 메인 근처 더 담기: 다른 날에 있는 근처 담은 곳 [이날로], 안 담은 근처 추천 [이날 담기], 근처 가족 식당, 근처 지도
 function mainNear(s, P, d){
@@ -1865,7 +1879,7 @@ function vaultCard(s, it){
     <div class="vhead"><span class="vicon" aria-hidden="true">${k.icon}</span><div><h3>${esc(it.title)}</h3>
       <p class="meta">${esc(k.label)}${it.time ? ' · ' + esc(it.time) : ''}${pn && pn !== it.title ? ' · ' + esc(pn) : ''}${it.fno ? ' · ' + esc(normFno(it.fno) || it.fno) : ''}${it.amt > 0 ? ' · ' + lmoney(it.amt, it.cur || 'KRW') : ''}</p></div></div>
     ${it.kind === 'flight' && normFno(it.fno) ? airlineBox(it.fno, it.from, it.to, it.bag) : ''}
-    ${it.kind === 'flight' && normFno(it.fno) ? `<span class="mvtt">🛫 ${flightLinks(it.fno, flightDir(s, it) === 'back' ? (it.from || it.ap || depAp(s.flight)) : (it.to || it.ap || (s.flight || {}).ap), flightDir(s, it)).map(l => `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>`).join('')}</span>` : ''}
+    ${it.kind === 'flight' && normFno(it.fno) ? `<span class="mvtt">🛫 ${flightLinks(it.fno, flightDir(s, it) === 'back' ? (it.from || it.ap || retAp(s).code) : (it.to || it.ap || (s.flight || {}).ap), flightDir(s, it)).map(l => `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>`).join('')}</span>` : ''}
     ${codeRows(it)}
     ${it.memo ? `<p class="pnote">${esc(it.memo)}</p>` : ''}
     ${vmoreHtml(s, it)}${paxMissing(s, it)}
@@ -2410,9 +2424,12 @@ export function vSafety(s){
 
 /* 오늘 하루 (여행 중 앱을 열면 먼저 보이는 화면. 단계 밖) */
 function todayVaultCard(it, s){
-  const k = kindOf(it.kind); const link = safeHttpsUrl(it.link);
+  const k = kindOf(it.kind); const link = safeHttpsUrl(it.link); const pn = s && it.placeId ? placeName(s, it.placeId) : '';
+  // 오늘 꺼낼 예약: 만나는 시각(time)·연결한 일정 장소·메모(집합 장소 등)·현지어 주소도 같이 (2026-12-16, 보관함 카드와 같은 칸)
   return `<article class="vcard">
-    <div class="vhead"><span class="vicon" aria-hidden="true">${k.icon}</span><div><h3>${esc(it.title)}</h3><p class="meta">${esc(k.label)}${it.time ? ' · ' + esc(it.time) : ''}</p></div></div>
+    <div class="vhead"><span class="vicon" aria-hidden="true">${k.icon}</span><div><h3>${esc(it.title)}</h3><p class="meta">${esc(k.label)}${it.time ? ' · ' + esc(it.time) : ''}${pn && pn !== it.title ? ' · 📍 ' + esc(pn) : ''}</p></div></div>
+    ${it.memo ? `<p class="pnote">${esc(it.memo)}</p>` : ''}
+    ${it.addr ? `<p class="fine">📍 ${esc(it.addr)} <button type="button" class="link" data-copy="${esc(it.addr)}" data-copymsg="주소를 복사했어요. 지도 앱이나 기사님께 보여 주세요.">복사</button></p>` : ''}
     ${codeRows(it)}
     ${vfilesHtml(s, it)}${s ? paxMissing(s, it) : ''}
     ${link ? `<a class="link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">예약 페이지 ↗</a>` : ''}
@@ -2601,7 +2618,7 @@ export function vToday(s){
       <span class="fine">하루 종일</span><b>${esc(d.full.name)}</b>
       ${(d.wd === 0 || d.wd === 6) ? '<p class="warnline">주말이라 많이 붐벼요. 문 여는 시간보다 일찍 가면 좋아요.</p>' : ''}
       <span class="meta">🚶 숙소에서 ${esc(legText(hotel, d.full))} (어림)</span>
-      <a class="primary tgo" href="${esc(gdir(hotel, d.full))}" target="_blank" rel="noopener">숙소에서 길찾기 ↗</a>
+      ${goLink(s, hotel, d.full, '숙소에서 길찾기', 'primary tgo', true)}
       <span class="meta">${esc(d.full.note || '')}</span>
       ${mtrBox(s, date, hotel)}
       <button type="button" class="ghost small" data-act="tspend" data-v="${esc(d.full.id)}">💴 여기서 쓴 돈 적기</button>
@@ -2611,16 +2628,16 @@ export function vToday(s){
       <span class="fine">다음 장소 · ${stops.length}곳 중 ${nx + 1}번째</span><b>${esc(p.name)}</b>
       <span class="meta">${esc(AREAS[p.area].name)} · 약 ${hrText(p.hours)}${closed(p) ? ' · <span class="closed">이날 휴무예요</span>' : ''}</span>
       ${lateOf(p) && LATE_AT[lateOf(p)] > (sh.nowMin || 0) && date === today ? `<p class="pnote">${lateOf(p) === 2 ? '🌙 저녁에 가는 곳이에요. 6시쯤부터 가면 좋아요.' : '🌇 해 질 녘(4시 반 뒤)에 가면 좋아요.'}</p>` : ''}
-      ${d.start && !nx ? `<p class="pnote">🧳 먼저 새 숙소(${esc(d.to.name)})에 짐을 맡기고 가요 · <a class="link" href="${esc(gdir(d.from, d.to))}" target="_blank" rel="noopener">새 숙소까지 길찾기 ↗</a></p>` : ''}
+      ${d.start && !nx ? `<p class="pnote">🧳 먼저 새 숙소(${esc(d.to.name)})에 짐을 맡기고 가요 · ${goLink(s, d.from, d.to, '새 숙소까지 길찾기', 'link')}</p>` : ''}
       <span class="meta">🚶 ${nx ? '앞 장소에서' : d.start ? '새 숙소에서' : '숙소에서'} ${esc(legText(fromFor(stops, nx, hotel), p))} (어림)</span>
-      <a class="primary tgo" href="${esc(gdir(fromFor(stops, nx, hotel), p))}" target="_blank" rel="noopener">${nx ? '앞 장소에서' : d.start ? '새 숙소에서' : '숙소에서'} 길찾기 ↗</a>
+      ${goLink(s, fromFor(stops, nx, hotel), p, `${nx ? '앞 장소에서' : d.start ? '새 숙소에서' : '숙소에서'} 길찾기`, 'primary tgo', true)}
       ${p.note ? `<p class="pnote">${esc(p.note)}</p>` : ''}
       ${mtrBox(s, date, fromFor(stops, nx, hotel))}
       <button type="button" class="ghost small" data-act="tdone" data-v="${esc(p.id)}">다녀왔어요</button>
     </div>`; }
   else if(stops.length) next = `<div class="tnext" style="--day:${col}">
       <span class="fine">이날 일정 끝</span><b>숙소로 돌아가요</b><span class="meta">${esc(home.name)}</span>
-      <a class="primary tgo" href="${esc(gdir(stops[stops.length - 1], home))}" target="_blank" rel="noopener">숙소로 길찾기 ↗</a>
+      ${goLink(s, stops[stops.length - 1], home, '숙소로 길찾기', 'primary tgo', true)}
       ${mtrBox(s, date, stops[stops.length - 1])}
     </div>`;
   else next = `<p class="empty">${d.kind === 'arrive' ? '도착해서 짐 풀고 숙소 근처를 가볍게 걷기 좋은 날이에요.' : d.kind === 'depart' ? departLine(d) : '이날은 정한 곳이 없어요. 쉬어 가거나 일정 단계에서 장소를 옮겨 보세요.'}</p>`;
@@ -2636,7 +2653,7 @@ export function vToday(s){
     ${ph.phase === 'before' ? (pv => pv.total ? `<p class="fine">준비물 ${pv.total}개 중 ${pv.done}개 챙김 · <button type="button" class="link" data-act="go" data-v="${STEP('준비물')}">준비물 보기</button></p>`
       : `<p class="fine">출발 전에 <button type="button" class="link" data-act="go" data-v="${STEP('준비물')}">준비물 체크리스트</button>를 만들어 두세요.</p>`)(packView(s.pack, 'all')) : ''}
     ${ph.phase === 'before' ? prepBox(s, 'today') : ''}
-    ${d.depart && d.depart.leave >= 0 ? `<p class="warnline">✈️ ${koTime(d.depart.at)}${nightTag(d.depart.at)} 비행기 · <b>${koTime(d.depart.leave)}에 숙소에서 공항으로 출발</b>해야 해요. 짐 찾을 시간도 챙기세요.</p>` : ''}
+    ${d.depart && d.depart.leave >= 0 ? (T => `<p class="warnline">✈️ ${koTime(d.depart.at)}${nightTag(d.depart.at)} ${esc(T.ap)} 비행기 · <b>${koTime(d.depart.leave)}에 숙소에서 공항으로 출발</b>해야 해요. 공항 도착 권장 ${koTime(T.rec)}${T.close != null ? ` · 체크인 마감 ${koTime(T.close)}` : ''}. 짐 찾을 시간도 챙기세요.${T.unknown ? ' 출발 공항을 아직 몰라요 — 오는 편 항공권을 넣거나 여행지 단계 비행기 칸에서 골라 주세요.' : ''}</p>`)(departTimes(d.depart)) : ''}
     ${agendaBox(s, d, P, ph.phase === 'during' && date === today)}
     ${bagBox(s, d, ph.phase === 'during' && date === today ? sh.nowMin : null)}
     ${checkoutBox(s, d, ph.phase === 'during' && date === today ? sh.nowMin : null)}
@@ -2649,13 +2666,13 @@ export function vToday(s){
     ${rainBox(s, P, d)}
     ${stops.length ? `<div class="box" id="routebox"><h2>이날 동선<small>${stops.length}곳 중 ${stops.filter(isDone).length}곳 다녀옴</small></h2>
       <ol class="stops tstops" style="--day:${col}">
-        <li><span class="num" aria-hidden="true">⌂</span><div class="sbody"><b>${d.start ? `${esc(d.from.name)} → ${esc(hotel.name)}` : esc(hotel.name)}</b><span>${d.start ? '짐을 새 숙소에 맡기고 출발' : `숙소에서 출발${hotel.name !== home.name ? ' · 🧳 짐 챙기기' : ''}`}</span>${d.start ? `<a class="link" href="${esc(gdir(d.from, hotel))}" target="_blank" rel="noopener">${esc(legText(d.from, hotel))} · 새 숙소까지 길찾기 ↗</a>` : ''}</div></li>
+        <li><span class="num" aria-hidden="true">⌂</span><div class="sbody"><b>${d.start ? `${esc(d.from.name)} → ${esc(hotel.name)}` : esc(hotel.name)}</b><span>${d.start ? '짐을 새 숙소에 맡기고 출발' : `숙소에서 출발${hotel.name !== home.name ? ' · 🧳 짐 챙기기' : ''}`}</span>${d.start ? goLink(s, d.from, hotel, `${esc(legText(d.from, hotel))} · 새 숙소까지 길찾기`, 'link') : ''}</div></li>
         ${stops.map((p, j) => `<li class="${isDone(p) ? 'done' : ''}${j === nx ? ' nx' : ''}"><span class="num">${j + 1}</span>
           <div class="sbody"><b>${TML[p.id] ? '🍴 ' : ''}${esc(p.name)}</b><span>${TML[p.id] ? `${TML[p.id]} · ` : ''}약 ${hrText(p.hours)}${lateText(p) ? ` · ${lateOf(p) === 2 ? '🌙' : '🌇'} ${lateText(p)}` : ''}${closed(p) ? ' · <span class="closed">이날 휴무예요</span>' : ''}</span>
-            <span class="tacts"><a class="link" href="${esc(gdir(fromFor(stops, j, hotel), p))}" target="_blank" rel="noopener">${j ? '앞 장소에서' : '숙소에서'} ${esc(legText(fromFor(stops, j, hotel), p))} · 길찾기 ↗</a><button type="button" class="link" data-act="tspend" data-v="${esc(p.id)}">💴 여기서 쓴 돈</button>${nx >= 0 && j > nx && !isDone(p) ? `<button type="button" class="link" data-act="tdoneupto" data-v="${esc(p.id)}">✓ 여기까지 다녀왔어요</button>` : ''}</span>${docBtns(s, docsOf(s, { place:p.id }))}</div>
+            <span class="tacts">${goLink(s, fromFor(stops, j, hotel), p, `${j ? '앞 장소에서' : '숙소에서'} ${esc(legText(fromFor(stops, j, hotel), p))} · 길찾기`, 'link')}<button type="button" class="link" data-act="tspend" data-v="${esc(p.id)}">💴 여기서 쓴 돈</button>${nx >= 0 && j > nx && !isDone(p) ? `<button type="button" class="link" data-act="tdoneupto" data-v="${esc(p.id)}">✓ 여기까지 다녀왔어요</button>` : ''}</span>${docBtns(s, docsOf(s, { place:p.id }))}</div>
           <button type="button" class="tchk" data-act="tdone" data-v="${esc(p.id)}" aria-pressed="${isDone(p)}" aria-label="${esc(p.name)} 다녀옴">✓</button></li>`).join('')}
-        <li><span class="num" aria-hidden="true">⌂</span><div class="sbody"><b>${hotel.name !== home.name ? `새 숙소로 · ${esc(home.name)}` : '숙소로 돌아가기'}</b><span class="fine">${esc(legText(stops[stops.length - 1], home))}</span><a class="link" href="${esc(gdir(stops[stops.length - 1], home))}" target="_blank" rel="noopener">마지막 장소에서 길찾기 ↗</a></div></li>
-      </ol>${infoNote(true)}</div>` : ''}
+        <li><span class="num" aria-hidden="true">⌂</span><div class="sbody"><b>${hotel.name !== home.name ? `새 숙소로 · ${esc(home.name)}` : '숙소로 돌아가기'}</b><span class="fine">${esc(legText(stops[stops.length - 1], home))}</span>${goLink(s, stops[stops.length - 1], home, '마지막 장소에서 길찾기', 'link')}</div></li>
+      </ol>${infoNote(true)}${REGION.key === 'hksz' ? '<p class="fine">길찾기를 누르면 출발·도착 위치가 구글 지도(선전 안은 가오더 지도, 국경 넘는 구간은 도착지만)로 가요.</p>' : ''}</div>` : ''}
     ${foodBox(s, d, hotel)}
     ${vault.length ? `<h2 class="vday">이날 꺼낼 예약<small>${vault.length}건</small></h2><div class="list">${vault.map(it => todayVaultCard(it, s)).join('')}</div>`
       : `<p class="fine">이날 날짜로 넣은 예약이 없어요. 입장권·QR은 <button type="button" class="link" data-act="go" data-v="${STEP('보관함')}">보관함</button>에 날짜를 넣어 두면 여기에 떠요.</p>`}

@@ -159,9 +159,9 @@ function toast(msg){
 }
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-copy]'); if(!a) return;
-  const name = a.dataset.copy;
-  const ok = () => toast(`'${name}' 이름을 복사했어요. 검색창에 붙여넣어 주세요.`);
-  const fail = () => toast(`숙소 이름: ${name} — 검색창에 이 이름을 넣어 주세요.`);
+  const name = a.dataset.copy; const msg = a.dataset.copymsg;   // copymsg: 복사한 뒤 알림 (중국어 이름·주소 복사, js/golink.js)
+  const ok = () => toast(msg || `'${name}' 이름을 복사했어요. 검색창에 붙여넣어 주세요.`);
+  const fail = () => toast(msg ? `복사가 안 됐어요. 이 글을 길게 눌러 복사해 주세요: ${name}` : `숙소 이름: ${name} — 검색창에 이 이름을 넣어 주세요.`);
   const legacy = () => {   // 클립보드 API가 막힌 브라우저용
     const ta = document.createElement('textarea'); ta.value = name; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
     document.body.appendChild(ta); ta.select(); let done = false; try{ done = document.execCommand('copy'); }catch(err){}

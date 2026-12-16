@@ -3,7 +3,7 @@
 //   시각은 현지 분(0~1439). 집 ↔ 공항은 한국 시각이라 현지로 바꿔서 줄 세움(home:true, kst: 한국 시각 분, kday: 밤 비행기라 전날 -1·다음 날 +1이면 min이 음수·1440 이상)
 import { movesOn, moveText, moveMin, isEmptyMove, legOf } from './moves.js';
 import { bookingRows } from './bookings.js';
-import { AFTER_LANDING, DAY_START, hm, toMin, minText, depMin, effFlight, beforeFlight, APT_LIST } from './flight.js';
+import { AFTER_LANDING, DAY_START, hm, toMin, minText, depMin, effFlight, beforeFlight, APT_LIST, departTimes, backSeg } from './flight.js';
 import { homeTime, TZ_OFFSET, dayTimes } from './ics.js';
 import { bagRows } from './bags.js';
 import { bookings } from './vault.js';
@@ -40,8 +40,11 @@ export function dayAgenda(s, d, ctx){
   }
   if(z){
     if(!ms.some(m => m.k === 'out' && toMin(m.time) != null)) out.push({ min:z.leave, icon:'🧳', text:`숙소에서 공항으로 출발 · 약 ${minText(z.transfer)}`, sub:(ms.find(m => m.k === 'out') ? moveText(ms.find(m => m.k === 'out'), c, minText) + ' · ' : '') + '짐 챙기기', kind:'move' });
-    const bs = Object.values(s.fsegs || {}).find(x => x && x.dir === 'back') || {}; const ba = airlineOf(bs.fno);
-    out.push({ min:z.at, icon:'✈️', text:`${z.ap.name} 출발`, sub:`${z.at >= 1440 ? '다음 날 새벽 · ' : ''}2시간 30분 전 공항 도착 기준${ba ? ` · ${ba.name} ${counterFor(ba, bs.from || z.ap.code)}` : ''}`, kind:'flight', dir:'back' });
+    // 공항 도착 권장과 카운터 마감을 따로 (js/flight.js departTimes): 오는 편 공항은 실제 오는 편 항공권 기준, 모르면 '확인 필요'
+    const fno = z.fno || (backSeg(s) || {}).fno || ''; const T = departTimes(Object.assign({}, z, { fno })); const ba = airlineOf(fno);
+    out.push({ min:T.rec, icon:'🛂', text:`${T.unknown ? '공항' : T.ap} 도착 (권장)`, sub:`${T.recWhy}${T.unknown ? ' · 오는 편 항공권을 넣거나 비행기 칸에서 출발 공항을 골라 주세요' : ''}`, kind:'note' });
+    if(T.close != null) out.push({ min:T.close, icon:'⏰', text:'체크인 카운터 마감', sub:T.closeWhy, kind:'note' });
+    out.push({ min:z.at, icon:'✈️', text:`${T.unknown ? '출발 공항 확인 필요' : T.ap} 출발${fno ? ` · ${fno}` : ''}`, sub:`${z.at >= 1440 ? '다음 날 새벽 · ' : ''}${ba ? `${ba.name} · ` : ''}${T.close == null && ba ? counterFor(ba, z.ap.code) : '탑승권·여권 꺼내 두기'}`, kind:'flight', dir:'back' });
     // 오는 편 한국 도착(한국 시각) — 넣었을 때만
     const ra = toMin(effFlight(s.flight).rarr);
     if(ra != null){ let lm = loc(ra); while(lm < z.at) lm += 1440; const seg = Object.values(s.fsegs || {}).find(x => x && x.dir === 'back' && x.to); const ap = seg ? (APT_LIST.find(x => x.code === seg.to) || {}).name || seg.to : '한국';

@@ -31,9 +31,9 @@ test('홍콩 18:00 출발, 선전에서 묵으면 국경 포함해 더 일찍 �
     const hk = departInfo({ ap:'HKG', dep:'18:00' }, 'hksz', 'hk', 7), sz = departInfo({ ap:'HKG', dep:'18:00' }, 'hksz', 'sz', 7);
     assert.equal(hk.leave, 1080 - 150 - 50); assert.equal(sz.leave, 1080 - 150 - 120); assert.ok(sz.cap < hk.cap);
     // 홍콩·선전 둘 다 가면 마지막 도시(선전) 기준
-    const d = buildDays(trip({ city:'hksz', flight:{ ap:'HKG', arr:'', dep:'18:00' } }));
+    const d = buildDays(trip({ city:'hksz', flight:{ ap:'HKG', ap2:'HKG', arr:'', dep:'18:00' } }));   // 오는 편 공항을 고른 경우 (안 고르면 '확인 필요', flight.test 아래)
     assert.equal(d[4].depart.leave, sz.leave);
-    const h = buildDays(trip({ city:'hksz', cityOnly:'hk', flight:{ ap:'HKG', arr:'', dep:'18:00' } }));
+    const h = buildDays(trip({ city:'hksz', cityOnly:'hk', flight:{ ap:'HKG', ap2:'HKG', arr:'', dep:'18:00' } }));
     assert.equal(h[4].depart.leave, hk.leave);
   } finally { D.useRegion('tokyo'); }
 });

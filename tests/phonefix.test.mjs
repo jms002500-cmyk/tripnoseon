@@ -45,7 +45,7 @@ test('첫날 오늘 화면: 공항 도착·출발(한국 시각)이 현지 도�
   assert.deepEqual(L1.slice(0, 3).map(x => [x.text, x.kst, x.home, x.kind]), [['공항 도착 · 체크인·짐 부치기', 330, true, 'pre'], ['출발', 480, true, 'flight'], ['홍콩 국제공항 도착', undefined, undefined, 'arr']]);
   assert.equal(L1[0].min, 270);   // 한국 05:30 = 홍콩 04:30 (줄 세우기는 현지 시각)
   const z = dayAgenda(s, { i:4, key:'2027-03-10', depart:{ at:1110, leave:900, ap:{ name:'홍콩 국제공항' }, transfer:50 } }, {});
-  assert.deepEqual(z.map(x => x.text).slice(-2), ['홍콩 국제공항 출발', '인천국제공항 도착']);
+  assert.deepEqual(z.map(x => x.text).slice(-2), ['홍콩 국제공항 출발 · OZ700', '인천국제공항 도착']);   // 오는 편 편명도 (v0.93)
   assert.equal(z[z.length - 1].kst, 1385);
 });
 
