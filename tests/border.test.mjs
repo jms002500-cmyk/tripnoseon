@@ -174,3 +174,31 @@ test('화면: 국경 넘는 날 카드에만 홍콩 보안국 대기 시간 링�
   const t = clone(D.DEFAULT); Object.assign(t, { start:'2027-03-07', end:'2027-03-09' }); t.sh = {};
   assert.ok(!V.vPlan(t).includes('bwt/status'), '도쿄에는 없음');
 });
+
+test('중국 입국카드: 선전으로 넘어가는 날에만 일정과 오늘에서 공식 폼·서류·현장 대안 안내', async () => {
+  await D.loadRegion('hksz');
+  const V = await import('../js/views.js');
+  const LINK = 'https://s.nia.gov.cn/ArrivalCardFillingPC/';
+  try {
+    const s = trip();
+    s.sh = { today:'2026-12-08' };
+    const plan = V.vPlan(s), today = V.vToday(s);
+    assert.equal(plan.split(LINK).length - 1, 1);
+    assert.equal(today.split(LINK).length - 1, 1);
+    for (const html of [plan, today]) {
+      assert.match(html, /입국카드 쓰는 법 · 가족 QR · 준비 서류/);
+      assert.match(html, /기사에게 확인/);
+      assert.match(html, /종이 입국카드/);
+      assert.match(html, /2028년 12월 31일/);
+      assert.match(html, /예약 확인서/);
+    }
+    s.sh = { today:'2026-12-07' };
+    assert.ok(!V.vToday(s).includes(LINK));
+    s.nights = { '2026-12-06':'area:futian', '2026-12-07':'area:futian', '2026-12-08':'area:tst' };
+    s.picked = {};
+    s.sh = { today:'2026-12-08' };
+    const reverse = V.vToday(s);
+    assert.match(reverse, /type=inbound/);
+    assert.ok(!reverse.includes(LINK));
+  } finally { D.useRegion('tokyo'); }
+});

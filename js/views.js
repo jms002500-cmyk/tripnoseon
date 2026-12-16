@@ -1682,6 +1682,7 @@ export function vPlan(s){
         ${crowdWarn(s, d)}
         ${mainRow(s, d)}
         ${dayMoves(s, d, mctx, 'start')}
+        ${(ci => borderBox(s, d.key, ci) + crossLate(s, d, ci))(crossInfo(s, d, T))}
         ${split ? `<p class="fine">🏨 ${d.from.name !== d.to.name ? `🧳 숙소 옮기는 날: ${esc(d.from.name)} → ${esc(d.to.name)}${d.cross ? ' · 짐 옮기고 국경 넘는 2시간을 빼고 짰어요' : ''}` : `${esc(d.to.name)}`}</p>` : ''}
         ${split ? bagBox(s, d) : ''}
         ${body}
@@ -1689,7 +1690,6 @@ export function vPlan(s){
         ${dayEvents(s, d, EV).map(e => `<p class="fine">🎄 이날 행사: ${esc(e.name)}${e.time ? ' · ' + esc(e.time) : ''}</p>`).join('')}
         ${dayMoves(s, d, mctx, 'end')}
         ${itcLine(s, d)}
-        ${(ci => borderBox(s, d.key, ci) + crossLate(s, d, ci))(crossInfo(s, d, T))}
         ${rainBox(s, P, d)}
         <div class="tacts"><button type="button" class="link" data-act="tfood" data-v="${d.i}">🍜 이날 점심·저녁 식당 찾기</button>${d.full || d.items.length ? (d.locked
           ? `<button type="button" class="link" data-act="dunlock" data-v="${d.i}">확정 풀기</button>` : `<button type="button" class="link" data-act="dlock" data-v="${d.i}">🔒 이날 확정</button>`) : ''}</div>
@@ -2537,6 +2537,23 @@ function crossInfo(s, d, T){
   const dir = dirs.includes('both') || (dirs.includes('out') && dirs.includes('in')) ? 'both' : dirs[0] || '';
   return { dir, at };
 }
+function chinaArrivalGuide(dir){
+  if(dir !== 'out' && dir !== 'both') return '';
+  const x = HK.CN_ARRIVAL;
+  const official = (url, label) => `<a class="ghost small" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
+  return `<div data-cn-arrival-guide>
+    <p class="fine"><b>중국 입국카드 · 준비 서류</b><br>홍콩 출국카드는 따로 쓰지 않아요. 선전 입국은 여권 원본과 중국 입국카드를 준비하세요.</p>
+    <div>${official(x.form, '중국 입국카드 작성 (무료)')}</div>
+    <details class="more"><summary>입국카드 쓰는 법 · 가족 QR · 준비 서류</summary>
+      <p class="fine"><b>준비:</b> 가족 여권 원본, 선전 숙소 예약 확인서(주소·연락처), 귀국 항공권, 실제 검문소 이름.</p>
+      <ol>${x.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
+      <p class="fine">${esc(x.fallback)}</p>
+      <p class="fine">${esc(x.visaText)}</p>
+      <p class="fine">작성과 제출은 공식 사이트에서 직접 해요. 이 안내 화면에는 여권번호나 QR을 입력하지 않아요.</p>
+      <div>${official(x.guide, '공식 화면 예시')} ${official(x.visa, '무비자 안내')} ${official(x.hk, '홍콩 출입국 안내')}</div>
+    </details>
+  </div>`;
+}
 function borderBox(s, key, info){
   if(!info) return '';
   // 출입국관리처 자료(CPQueueTimeV.json)는 브라우저에서 바로 못 부름(CORS 머리 없음, 2026-11-03 PC에서 확인) →
@@ -2547,6 +2564,7 @@ function borderBox(s, key, info){
   const url = info.dir === 'in' ? BORDER_ALT.replace('outbound', 'inbound') : BORDER_ALT;
   return `<div class="bdbox">
       <p class="fine"><b>🛂 ${head}</b>${prefer ? ` · 일정에서 지나는 곳 <b>${esc(CPS[prefer].ko)}</b>${CPS[prefer].hours ? ` (통관 ${esc(CPS[prefer].hours)}, 대략)` : ''}` : ''}</p>
+      ${chinaArrivalGuide(info.dir)}
       <div><a class="ghost small" href="${esc(url)}" target="_blank" rel="noopener">🛂 지금 국경 대기 시간 (홍콩 보안국) ↗</a></div>
       <details class="more"><summary>검문소별 통관 시간 · 대기 시간 보는 법</summary>
         <ul class="bdlist">${main.map(c => `<li${c === prefer ? ' class="on"' : ''}><p><b>${esc(CPS[c].ko)}</b> <small lang="zh-Hant">${esc(CPS[c].zh)}</small>${c === prefer ? ' <span class="bdtag">일정에서 지나는 곳</span>' : ''}</p>${CPS[c].hours ? `<p class="fine">통관 시간 ${esc(CPS[c].hours)} (대략)</p>` : ''}</li>`).join('')}</ul>
@@ -2649,6 +2667,7 @@ export function vToday(s){
     <div class="scroller" role="group" aria-label="날짜 고르기">${P.days.map(x => `<button type="button" class="chip" data-act="tday" data-v="${x.i}" aria-pressed="${x.i === i}">${x.i + 1}일차${x.i === ph.index ? ' · 오늘' : ''}</button>`).join('')}</div>
     ${todayWeatherLine(dayWeather(wxOf(s, P), date), REGION.key === 'hksz' && ph.phase === 'during' && date === today && hkDates(P, AREAS).has(today) ? freshNow(s.hko, Date.now()) : null)}
     ${clockBox(s, ph)}
+    ${(ci => borderBox(s, date, ci) + crossLate(s, d, ci))(crossInfo(s, d))}
     ${(m => m && mealSlots(d, hotel, d.to).some(x => x.meal === m[0]) ? `<div class="pfoot"><button type="button" class="ghost small" data-act="jump" data-v="foodbox">🍜 ${m[1]}때예요 · 근처 식당 ↓</button></div>` : '')(ph.phase === 'during' && date === today ? (sh.nowMin >= 690 && sh.nowMin <= 810 ? ['lunch', '점심'] : sh.nowMin >= 1050 && sh.nowMin <= 1170 ? ['dinner', '저녁'] : null) : null)}
     ${ph.phase === 'before' ? (pv => pv.total ? `<p class="fine">준비물 ${pv.total}개 중 ${pv.done}개 챙김 · <button type="button" class="link" data-act="go" data-v="${STEP('준비물')}">준비물 보기</button></p>`
       : `<p class="fine">출발 전에 <button type="button" class="link" data-act="go" data-v="${STEP('준비물')}">준비물 체크리스트</button>를 만들어 두세요.</p>`)(packView(s.pack, 'all')) : ''}
@@ -2660,7 +2679,6 @@ export function vToday(s){
     ${ph.phase === 'during' && date === today && (sh.nowMin || 0) >= EVE_FROM ? tomorrowBox(s, P, i, today) : ''}
     ${next}
     <div class="pfoot"><button type="button" class="ghost small" data-act="nearopen">📍 내 주변 가볼 만한 곳</button></div>
-    ${(ci => borderBox(s, date, ci) + crossLate(s, d, ci))(crossInfo(s, d))}
     ${ph.phase === 'during' && date === today ? catchBox(s, P, i, date) : ''}
     ${locBox(s, today)}
     ${rainBox(s, P, d)}

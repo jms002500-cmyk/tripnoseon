@@ -72,7 +72,7 @@ test('입국·교통: 빈 칸 없음, 도시 값이 맞음, 두 도시 다 안�
     CITIES.forEach(city => assert.ok(forCity(list, city).some(x => x.city === city), `${name} ${city}`));
   });
   // 12월 여행에 중요한 무비자 기한이 문구에 들어 있음
-  assert.match(ENTRY.find(x => x.key === 'cnVisa').text, /2026년 12월 31일/);
+  assert.match(ENTRY.find(x => x.key === 'cnVisa').text, /2028년 12월 31일/);
 });
 
 test('돈: 도시마다 통화와 팁', () => {
