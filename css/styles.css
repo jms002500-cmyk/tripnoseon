@@ -295,6 +295,17 @@ button[disabled]{opacity:.4; cursor:not-allowed}
 .m-cand{fill:var(--surface); stroke:var(--good); stroke-width:4}
 .m-cand.on{fill:var(--good); stroke:var(--surface)}
 .lg i.lg-cand{background:var(--surface); border:2px solid var(--good); border-radius:2px; transform:rotate(45deg) scale(.8)}
+.m-ring{fill:none; stroke:var(--accent); stroke-width:4; stroke-dasharray:14 10; opacity:.8}   /* 메인 주변 지도 (views.js mainMapBox, map.js mainMapSVG) */
+.m-star{fill:var(--accent); stroke:var(--ink); stroke-width:4; stroke-linejoin:round}
+.m-mname{fill:var(--ink); font:700 28px var(--f-body); paint-order:stroke; stroke:var(--map-bg); stroke-width:9px; stroke-linejoin:round}
+.m-other{stroke:var(--surface); stroke-width:3}
+.m-selring{fill:none; stroke:var(--ink); stroke-width:5}
+.lg i.lg-star{background:var(--accent); border-radius:2px; clip-path:polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); width:14px; height:14px}
+.mmapbtn{margin-top:6px}
+.mmap{margin-top:8px}
+.mmsel{display:flex; gap:10px; align-items:center; justify-content:space-between; padding:10px 2px 4px}
+.mmsel .sbody{min-width:0}
+.mmsel .ghost{flex:none}
 .hcard .facts li span + span{font-size:var(--fs-xs)}
 .rklist .imp{grid-template-columns:1fr auto; align-items:center}
 .rkprice{color:var(--ink) !important; font-weight:600}

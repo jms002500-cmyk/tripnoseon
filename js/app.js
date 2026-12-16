@@ -1117,6 +1117,9 @@ function act(a, v){
       else if(away) toast(away.trim());
       break;
     }
+    case 'mmap': s.sh.mmap = Object.assign({}, s.sh.mmap, { [v]:!(s.sh.mmap || {})[v] }); render(); return;   // 메인 주변 약도 펴기·접기 (화면 전용, views.js mainMapBox)
+    case 'mmsel': { const [id, key] = String(v).split('|'); const cur = (s.sh.mmSel || {})[key];   // 약도의 근처 곳 누르기 → 아래에 이름·'이날로' (다시 누르면 닫음)
+      s.sh.mmSel = Object.assign({}, s.sh.mmSel, { [key]:cur === id ? '' : id }); render(); return; }
     case 'mapday': {   // 메인 근처 지도: 추천 전체·가족 식당을 메인 가운데로
       const d = plan(s).days[+v]; if(!d || !d.main) return;
       openLiveMap(null, '', { theme:'all', eats:true, center:{ lat:+d.main.lat, lng:+d.main.lng } }); return;

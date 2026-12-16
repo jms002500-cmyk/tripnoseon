@@ -24,7 +24,7 @@ import { VAULT_KINDS, kindOf, groupVault, missingBookings, placeName, sizeText, 
 import { CATS, PAYS, catOf, partyOf, defaultPayer, defaultDay, dayLabel, tripDates, ledgerSummary, ledgerHint, money as lmoney, personUsed, mainCur, ratesOf, rateOf, CUR_NAME } from './ledger.js';
 import { budgetOf, budgetView, budgetLines, catLine, manwon } from './budget.js';
 import { phaseOf, dayToShow, shownDate, nextStopIndex, fromFor, dayVault, dayWeather, phaseText, doneKey } from './today.js';
-import { mapSVG } from './map.js';
+import { mapSVG, mainMapSVG, MAIN_MAP_KM } from './map.js';
 import { REQS, SAYS, ASKS, REPLIES, talkOf, talkWords } from './asktalk.js';
 import { nearbyOf, googleNearUrl, amapNearUrl, nearDirUrl, amapDirUrl, WALK_KM } from './nearby.js';
 import { ASK_KINDS, askKindOf, askGroups, askOrder, askRecItem, askTalkCurs, askCount, askLastList, askPrompt, receiptLine, askKeys, AI_SITES, ASK_KEY_PAGE, QUICK_TRANSLATE, quickHref, quickNote, planPrompt, aiToPick } from './askai.js';
@@ -1681,6 +1681,7 @@ export function vPlan(s){
         ${back.length ? `<p class="warnline">짐을 먼저 옮기는 날이라 새 숙소(${esc(d.to.name)}) 쪽에서 다녀요. 국경 건너편 장소: ${esc(back.slice(0, 2).map(p => p.name).join(', '))}${back.length > 2 ? ` 등 ${back.length}곳` : ''} — 다른 날로 옮기거나 짐 옮기는 방법을 바꿔 보세요.</p>` : ''}
         ${crowdWarn(s, d)}
         ${mainRow(s, d)}
+        ${mainMapBox(s, P, d)}
         ${dayMoves(s, d, mctx, 'start')}
         ${(ci => borderBox(s, d.key, ci) + crossLate(s, d, ci))(crossInfo(s, d, T))}
         ${split ? `<p class="fine">🏨 ${d.from.name !== d.to.name ? `🧳 숙소 옮기는 날: ${esc(d.from.name)} → ${esc(d.to.name)}${d.cross ? ' · 짐 옮기고 국경 넘는 2시간을 빼고 짰어요' : ''}` : `${esc(d.to.name)}`}</p>` : ''}
@@ -1727,7 +1728,22 @@ function mainRow(s, d){
   const opts = `<option value="">메인 없이 (자동으로 묶기)</option>` + list.map(p => `<option value="${esc(p.id)}"${p.id === cur ? ' selected' : ''}>${s.must[p.id] ? '⭐ ' : ''}${esc(p.name)}${p.full ? ' (하루 종일)' : ''}</option>`).join('');
   return `<label class="mainrow"><span>🎯 이날의 메인</span><select data-dmain="${esc(d.key)}" aria-label="${d.i + 1}일차 메인">${opts}</select></label>
     ${cur && !d.main ? '<p class="fine">메인으로 고른 곳을 이날 넣지 못했어요(이날 하루 종일 쓰는 곳이 있거나 다른 날에 이미 메인으로 정해져 있어요).</p>'
-      : d.main && !cur ? '' : d.main ? `<p class="fine">${esc(d.main.name)} ${d.full ? '근처에 담아 둔 먹을 곳을 이날 붙여 보여 드려요.' : `${NEAR_MAIN_TEXT} 안에 담아 둔 곳을 이날로 모았어요.`}</p>` : ''}`;
+      : d.main && !cur ? '' : d.main ? `<p class="fine">${esc(d.main.name)} ${d.full ? '근처에 담아 둔 먹을 곳을 이날 붙여 보여 드려요.' : `${NEAR_MAIN_TEXT} 안에 담아 둔 곳을 이날로 모았어요.`}</p>` : ''}
+    ${d.main && hasLL(d.main) ? (o => `<div class="mmapbtn"><button type="button" class="ghost small" data-act="mmap" data-v="${esc(d.key)}" aria-expanded="${o}">🗺 메인 주변 지도 ${o ? '접기' : '보기'}</button></div>`)(!!((s.sh || {}).mmap || {})[d.key]) : ''}`;
+}
+const hasLL = p => p && p.lat != null && p.lng != null && Number.isFinite(+p.lat) && Number.isFinite(+p.lng);
+/* 메인 주변 지도 (v0.94.0, js/map.js mainMapSVG): 메인을 가운데 두고 근처 동네까지 약도로. 점을 누르면 아래에 이름·거리와 '이날로'·'이날 담기'
+   (하루 종일 메인 날이면 먹을 곳만 — nearMain과 같음). 구글 지도로 크게 보기는 기존 mapday */
+function mainMapBox(s, P, d){
+  if(!d.main || !hasLL(d.main) || !((s.sh || {}).mmap || {})[d.key]) return '';
+  const N = nearMain(s, P, d, MAIN_MAP_KM * 1.3, Infinity); if(!N) return '';
+  const sel = ((s.sh || {}).mmSel || {})[d.key] || ''; const o = N.other.concat(N.recs).find(x => x.p.id === sel);
+  const on = o && s.picked[o.p.id]; const area = o && AREAS[o.p.area];
+  const info = o
+    ? `<div class="mmsel"><div class="sbody"><b>${esc(o.p.name)}</b><span>${on ? (o.day != null ? `지금 ${o.day + 1}일차` : '아직 날짜 없음') : `${esc(kindName(o.p.kind || '장소'))} · 아직 안 담음`} · 메인에서 ${esc(distText(o.km))}${area ? ` · ${esc(area.name)}` : ''}</span></div>`
+      + `<button type="button" class="ghost small" data-act="${on ? 'mainpull' : 'mainadd'}" data-v="${esc(o.p.id)}|${d.i}">${on ? '이날로' : '이날 담기'}</button></div>`
+    : `<p class="fine">${N.other.length + N.recs.length ? `점을 누르면 이름이 보이고 바로 이날로 옮기거나 담을 수 있어요.${d.full ? ' 하루 종일 쓰는 날이라 먹을 곳만 보여요.' : ''}` : '이 근처에 더 담을 만한 곳이 없어요.'}</p>`;
+  return `<div class="mmap">${mainMapSVG(s, d, N, o ? sel : '')}${info}<div class="pfoot"><button type="button" class="ghost small" data-act="mapday" data-v="${d.i}">구글 지도로 크게 보기</button></div></div>`;
 }
 const NEAR_MAIN_TEXT = '2.5km';
 // 하루 종일 메인(디즈니 등) 날: 그 근처에 담아 둔 먹을 곳 (일정 시간에는 안 넣음)

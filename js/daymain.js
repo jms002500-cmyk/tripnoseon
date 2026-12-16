@@ -36,7 +36,8 @@ export function setMain(s, key, id){
 // 메인 근처 (일정 plan 결과 P의 그날 d): 다른 날·못 넣은 곳에 있는 담은 곳(이날로 옮길 후보)과 안 담은 추천(가까운 순 6곳)
 //   하루 종일 메인 날이면 먹을 곳만(그날은 다른 장소를 넣을 시간이 없어서)
 //   → { other:[{ p, km, day(지금 날 i | null) }], recs:[{ p, km }] } | null(메인 없음)
-export function nearMain(s, P, d, km = NEAR_MAIN_KM){
+//   limit: 안 담은 추천을 몇 곳까지 (메인 주변 약도는 범위 안 전부, views.js mainMapBox)
+export function nearMain(s, P, d, km = NEAR_MAIN_KM, limit = 6){
   const m = d && d.main; if(!m || !latLngOf(m)) return null;
   const at = {};
   P.days.forEach(x => { if(x.full) at[x.full.id] = x.i; x.items.forEach(p => { at[p.id] = x.i; }); (x.meals || []).forEach(p => { at[p.id] = x.i; }); });
@@ -44,7 +45,7 @@ export function nearMain(s, P, d, km = NEAR_MAIN_KM){
   const near = allPlaces(s).filter(p => p.id !== m.id && latLngOf(p) && ok(p)).map(p => ({ p, km:dist(m, p) })).filter(o => o.km <= km).sort((a, b) => a.km - b.km);
   return {
     other:near.filter(o => s.picked[o.p.id] && at[o.p.id] !== d.i).map(o => Object.assign(o, { day:at[o.p.id] != null ? at[o.p.id] : null })),
-    recs:near.filter(o => !s.picked[o.p.id]).slice(0, 6)
+    recs:near.filter(o => !s.picked[o.p.id]).slice(0, limit)
   };
 }
 

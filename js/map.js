@@ -1,7 +1,7 @@
 // 여행 지역 약도(SVG). 도쿄는 야마노테선·게이요선, 다른 지역은 데이터의 LINES를 그림. 실제 지도 타일 없이 위경도를 단순 투영해서 위치 관계만 보여줌.
 // 구글 지도 JS API를 붙이면 이 파일을 교체하면 됨.
 import { AREAS, YAMANOTE, KEIYO, DAY_COLORS, REGION, LINES } from './data.js';
-import { allPlaces, pickedPlaces, rankAreas, buildDays, nightHotel, onlyCity } from './logic.js';
+import { allPlaces, pickedPlaces, rankAreas, buildDays, nightHotel, onlyCity, NEAR_MAIN_KM } from './logic.js';
 import { esc } from './ui.js';
 import { MTR_STATIONS, MTR_LINES, mtrPaths } from './hktransit.js';
 
@@ -9,8 +9,9 @@ import { MTR_STATIONS, MTR_LINES, mtrPaths } from './hktransit.js';
 //   보여 줄 곳(pts)을 주면 그곳들이 다 들어오게 확대 (종류별로 거른 곳끼리 가까운지 보이게)
 let B, MH, KMW;   // KMW: 약도 가로 폭이 몇 km인지 (거리 눈금용)
 export const MW = 1000;
-function setBounds(pts){
-  B = pts && pts.length ? fitBounds(pts) : REGION.bounds; const kx = Math.cos((B.minLat + B.maxLat) / 2 * Math.PI / 180);
+function setBounds(pts){ applyBox(pts && pts.length ? fitBounds(pts) : REGION.bounds); }
+function applyBox(box){
+  B = box; const kx = Math.cos((B.minLat + B.maxLat) / 2 * Math.PI / 180);
   MH = Math.round(MW * (B.maxLat - B.minLat) / ((B.maxLng - B.minLng) * kx));
   KMW = (B.maxLng - B.minLng) * 111.32 * kx;
 }
@@ -41,13 +42,9 @@ function pathOf(pts, close){
   return pts.map((p, i) => { const [x, y] = px({ lat:p[0], lng:p[1] }); return (i ? 'L' : 'M') + x + ' ' + y; }).join(' ') + (close ? ' Z' : '');
 }
 
-// mode: 'pick'(장소 담기) | 'must'(꼭 갈 곳) | 'stay'(숙소 동네) | 'plan'(일정, P = plan() 결과)
-//   focus: 'pick'·'must'에서 지금 목록에 보이는 곳들. 주면 그곳만 번호를 달아 그리고 그곳에 맞춰 확대
-export function mapSVG(mode, s, P, focus){
-  // 한 도시만 가면 그 도시 동네에 맞춰 확대 (홍콩만이면 선전은 안 보이게)
-  const oc = onlyCity(s);
-  setBounds(focus && focus.length ? focus : oc ? Object.values(AREAS).filter(a => a.city === oc).concat(pickedPlaces(s)) : null);
-  let g = ''; let legend = '';
+// 바탕: 노선(도쿄 야마노테·게이요, 지역 데이터 LINES, 홍콩 MTR과 역)과 동네 이름. 지금 범위(B)에 맞춰 그림
+function baseLayers(){
+  let g = '';
   if(REGION.key === 'tokyo'){
     g += `<path d="${pathOf(YAMANOTE, true)}" class="m-loop"/>`;
     g += `<path d="${pathOf(KEIYO, false)}" class="m-keiyo"/>`;
@@ -67,6 +64,17 @@ export function mapSVG(mode, s, P, focus){
       if(named) g += `<text x="${x}" y="${y - 13}" text-anchor="middle" class="m-staname">${esc(st.ko)}</text>`; });
   }
   Object.values(AREAS).forEach(a => { if(!inB(a)) return; const [x, y] = px(a); g += `<text x="${x + a.lx}" y="${y + a.ly}" text-anchor="${a.anchor}" class="m-area">${esc(a.name)}</text>`; });
+  return { g, mtr };
+}
+const mtrLegend = () => `<span class="lg"><i class="lg-mtr" style="background:linear-gradient(90deg,${['TWL', 'ISL', 'KTL', 'TML'].map((k, i) => `${MTR_LINES[k].color} ${i * 25}% ${i * 25 + 25}%`).join(',')})"></i>MTR 지하철 · 흰 점 = 역</span>`;
+
+// mode: 'pick'(장소 담기) | 'must'(꼭 갈 곳) | 'stay'(숙소 동네) | 'plan'(일정, P = plan() 결과)
+//   focus: 'pick'·'must'에서 지금 목록에 보이는 곳들. 주면 그곳만 번호를 달아 그리고 그곳에 맞춰 확대
+export function mapSVG(mode, s, P, focus){
+  // 한 도시만 가면 그 도시 동네에 맞춰 확대 (홍콩만이면 선전은 안 보이게)
+  const oc = onlyCity(s);
+  setBounds(focus && focus.length ? focus : oc ? Object.values(AREAS).filter(a => a.city === oc).concat(pickedPlaces(s)) : null);
+  const base = baseLayers(); let g = base.g; let legend = ''; const mtr = base.mtr;
 
   if(focus && (mode === 'pick' || mode === 'must')){
     // 목록 순서대로 번호 (카드의 번호와 같음). 담은 곳·꼭 갈 곳은 채워서. 번호를 누르면 그 카드로 (app.js mapgo, 카드 id pc-장소id)
@@ -132,7 +140,51 @@ export function mapSVG(mode, s, P, focus){
       + `<span class="lg"><i style="background:var(--ink);border-radius:3px"></i>숙소</span>`;
   }
 
-  if(mtr) legend += `<span class="lg"><i class="lg-mtr" style="background:linear-gradient(90deg,${['TWL', 'ISL', 'KTL', 'TML'].map((k, i) => `${MTR_LINES[k].color} ${i * 25}% ${i * 25 + 25}%`).join(',')})"></i>MTR 지하철 · 흰 점 = 역</span>`;
+  if(mtr) legend += mtrLegend();
   g += scaleBar();
   return `<figure class="map"><svg viewBox="0 0 ${MW} ${MH}" role="img" aria-label="${esc(REGION.name)} 약도">${g}</svg><figcaption>${legend}<span class="lg">위치 관계만 보여주는 약도예요</span></figcaption></figure>`;
+}
+
+// 이날의 메인 주변 약도 (v0.94.0, 2026-12-17 사용자 요청: "일정 입력에서 메인을 기준으로 인근 지역까지 지도로"):
+//   메인을 가운데 두고 가로 약 7km(MAIN_MAP_KM의 두 배). 바탕(동네 이름·MTR 역) + 메인에서 2.5km 점선 원
+//   + 이날 순서(번호·선, 그날 색) + 다른 날에 담은 근처 곳(그곳이 들어간 날 색) + 아직 안 담은 근처 곳(빈 점).
+//   다른 날 곳·안 담은 곳은 누를 수 있음(data-act mmsel → views.js mainMapBox가 아래에 이름과 '이날로'·'이날 담기')
+//   N: daymain.js nearMain(…, Infinity) 결과, sel: 고른 장소 id. 바깥으로 보내는 것 없음
+export const MAIN_MAP_KM = 3.5;
+export function mainMapSVG(s, d, N, sel){
+  const m = d.main; const lat = +m.lat, lng = +m.lng;
+  const kx = Math.cos(lat * Math.PI / 180), dLat = MAIN_MAP_KM * 0.8 / 111.32, dLng = MAIN_MAP_KM / (111.32 * kx);
+  applyBox({ minLat:lat - dLat, maxLat:lat + dLat, minLng:lng - dLng, maxLng:lng + dLng });
+  const base = baseLayers(); let g = base.g;
+  const col = DAY_COLORS[d.i % DAY_COLORS.length]; const [mx, my] = px({ lat, lng });
+  const ring = NEAR_MAIN_KM / KMW * MW;
+  g += `<circle cx="${mx}" cy="${my}" r="${ring.toFixed(1)}" class="m-ring"/><text x="${mx}" y="${(my - ring - 10).toFixed(1)}" text-anchor="middle" class="m-cap">메인에서 ${NEAR_MAIN_KM}km</text>`;
+  // 이날 동선: 출발 숙소(먼저 옮기는 날은 새 숙소)에서 순서대로. 하루 종일 메인이면 숙소 → 메인 점선
+  const start = d.start || d.from;
+  if(d.full && start){ const [hx, hy] = px(start); g += `<path d="M${hx} ${hy} L${mx} ${my}" fill="none" stroke="${col}" stroke-width="5" stroke-dasharray="4 10" stroke-linecap="round"/>`; }
+  else if(d.items.length){
+    const pts = (start ? [start] : []).concat(d.items).map(p => px(p));
+    g += `<path d="${pts.map((q, i) => (i ? 'L' : 'M') + q[0] + ' ' + q[1]).join(' ')}" fill="none" stroke="${col}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" opacity=".85"/>`;
+  }
+  const homes = new Map(); [d.from, d.to].forEach(h => { if(h && h.lat != null) homes.set(h.lat + ',' + h.lng, h); });
+  homes.forEach(h => { if(!inB(h)) return; const [hx, hy] = px(h);
+    g += `<rect x="${hx-20}" y="${hy-20}" width="40" height="40" rx="8" class="m-hotel best"/><text x="${hx}" y="${hy+8}" text-anchor="middle" class="m-htext best">숙</text>`; });
+  // 누를 수 있는 근처 곳: 안 담은 곳(빈 점) 먼저 그리고 담은 곳을 위에
+  const tap = (o, dot, label) => { const [x, y] = px(o.p); const on = o.p.id === sel;
+    return `<g class="m-go" data-act="mmsel" data-v="${esc(o.p.id)}|${esc(d.key)}" role="button" tabindex="0" aria-label="${esc(label)}"><circle cx="${x}" cy="${y}" r="26" class="m-hit"/>${on ? `<circle cx="${x}" cy="${y}" r="22" class="m-selring"/>` : ''}${dot(x, y)}</g>`; };
+  N.recs.forEach(o => { if(!inB(o.p)) return; g += tap(o, (x, y) => `<circle cx="${x}" cy="${y}" r="10" class="m-off"/>`, `${o.p.name} · 아직 안 담음 · 누르면 이날 담기`); });
+  N.other.forEach(o => { if(!inB(o.p)) return; const c = o.day != null ? DAY_COLORS[o.day % DAY_COLORS.length] : 'var(--muted)';
+    g += tap(o, (x, y) => `<circle cx="${x}" cy="${y}" r="13" fill="${c}" class="m-other"/>`, `${o.p.name} · ${o.day != null ? `지금 ${o.day + 1}일차` : '날짜 없음'} · 누르면 이날로`); });
+  d.items.forEach((p, j) => { if(p.id === m.id) return; const [x, y] = px(p);
+    g += `<circle cx="${x}" cy="${y}" r="15" fill="${col}" stroke="#FFFFFF" stroke-width="3"/><text x="${x}" y="${y+6}" text-anchor="middle" class="m-num">${j+1}</text>`; });
+  // 메인: 별 + 이름 (이날 순서 번호도 같이)
+  const star = Array.from({ length:10 }, (_, i) => { const r = i % 2 ? 12 : 28, a = Math.PI / 5 * i - Math.PI / 2; return `${(mx + r * Math.cos(a)).toFixed(1)} ${(my + r * Math.sin(a)).toFixed(1)}`; }).join(' L');
+  const mj = d.items.findIndex(p => p.id === m.id);
+  g += `<path d="M${star} Z" class="m-star"/><text x="${mx}" y="${my - 38}" text-anchor="middle" class="m-mname">${mj >= 0 ? `${mj + 1}. ` : ''}${esc(m.name)}</text>`;
+  g += scaleBar();
+  const legend = `<span class="lg"><i class="lg-star"></i>메인</span><span class="lg"><i style="background:${col}"></i>이날 순서</span>`
+    + (N.other.length ? `<span class="lg"><i style="background:var(--muted)"></i>다른 날에 담은 곳 (점 색 = 그날)</span>` : '')
+    + (N.recs.length ? `<span class="lg"><i style="background:var(--surface);border:2px solid var(--muted)"></i>아직 안 담은 곳</span>` : '')
+    + `<span class="lg">점선 원 = 메인에서 ${NEAR_MAIN_KM}km</span>` + (base.mtr ? mtrLegend() : '');
+  return `<figure class="map mmapfig"><svg viewBox="0 0 ${MW} ${MH}" role="img" aria-label="${esc(m.name)} 주변 약도">${g}</svg><figcaption>${legend}<span class="lg">위치 관계만 보여주는 약도예요</span></figcaption></figure>`;
 }
