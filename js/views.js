@@ -296,9 +296,11 @@ function askKeyBox(ks, blocked, tab0, top){
       <label for="askkey" class="shlabel">구글 무료 키 (이 폰에만 저장)<input id="askkey" type="password" autocomplete="off" spellcheck="false" maxlength="6000"></label>
       <div><button type="button" class="primary small" data-act="askkeysave" data-v="g">구글 무료 키 저장</button></div>`;
   const vForm = `<p class="fine">구글 클라우드(버텍스 AI)의 키를 넣는 칸이에요. 버텍스 API 키나 서비스 계정 JSON을 통째로 붙여 넣으세요. 쓴 만큼 크레딧이 줄고, 크레딧이 끝나면 요금이 나올 수 있어요.</p>
-      <ol class="fine asksteps"><li><a class="link" href="${VERTEX_KEY_PAGE}" target="_blank" rel="noopener">구글 클라우드 콘솔 열기 ↗</a></li><li>버텍스 AI를 켠 프로젝트에서 API 키(서비스 계정에 연결)나 서비스 계정 JSON 키를 만들어 복사</li><li>아래 칸에 붙여 넣고 저장</li></ol>
-      <label for="askvkey" class="shlabel">버텍스 키 (이 폰에만 저장)<input id="askvkey" type="password" autocomplete="off" spellcheck="false" maxlength="6000"></label>
-      <div><button type="button" class="primary small" data-act="askkeysave" data-v="v">버텍스 키 저장</button></div>`;
+      <ol class="fine asksteps"><li><a class="link" href="${VERTEX_KEY_PAGE}" target="_blank" rel="noopener">구글 클라우드 콘솔 열기 ↗</a></li><li>버텍스 AI를 켠 프로젝트에서 서비스 계정 JSON 키를 내려받거나 API 키(서비스 계정에 연결)를 만들기</li><li>아래에서 그 파일을 고르거나 키를 붙여 넣기</li></ol>
+      <div class="askpick"><label class="primary filebtn">📂 키 파일 고르기 (JSON·텍스트)<input type="file" data-askkeyfile="v" hidden></label></div>
+      <p class="fine">다운로드한 서비스 계정 JSON 파일이나 키를 적어 둔 텍스트 파일을 고르면 바로 저장돼요. 파일은 이 폰 안에서만 읽고 어디에도 보내지 않아요.</p>
+      <label for="askvkey" class="shlabel">또는 키를 직접 붙여 넣기 (이 폰에만 저장)<input id="askvkey" type="password" autocomplete="off" spellcheck="false" maxlength="6000"></label>
+      <div><button type="button" class="ghost small" data-act="askkeysave" data-v="v">붙여 넣은 버텍스 키 저장</button></div>`;
   const form = x => x === 'v' ? vForm : gForm, name = { g:'구글 무료 키', v:'버텍스 키' };
   const missing = (blocked ? ['v', 'g'] : ['g', 'v']).filter(x => !ks[x]);
   let add = '';

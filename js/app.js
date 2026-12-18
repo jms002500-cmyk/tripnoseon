@@ -7,7 +7,7 @@ import { DEST } from './guide.js';
 import { recordOf, recordText, photoOf, newPhotoItem, MAX_DAY_PHOTOS } from './record.js';
 import { installHint } from './install.js';
 import { esc } from './ui.js';
-import { askPrompt, askJsonPrompt, askSchema, askParse, receiptLine, composedPrompt, wrapText, planPrompt, parseAiPlaces, matchPlace, aiToPick, askOrder, askTransPrompt, hasHangul, askKeysOf, askCount, askStep, askSplit, askLastList, askLastSave, ASK_LAST, ASK_KEY, ASK_VKEY, ASK_USE, askKeys, askKeyNow, askKeyInfo, askTargets, askErrTag, b64url, pemToDer, jwtClaims, geminiBody, geminiRaw, geminiText, geminiError } from './askai.js';
+import { askPrompt, askJsonPrompt, askSchema, askParse, receiptLine, composedPrompt, wrapText, planPrompt, parseAiPlaces, matchPlace, aiToPick, askOrder, askTransPrompt, hasHangul, askKeysOf, askCount, askStep, askSplit, askLastList, askLastSave, ASK_LAST, ASK_KEY, ASK_VKEY, ASK_USE, askKeys, askKeyNow, askKeyInfo, keyFromFile, KEY_FILE_MAX, askTargets, askErrTag, b64url, pemToDer, jwtClaims, geminiBody, geminiRaw, geminiText, geminiError } from './askai.js';
 import { PK_KEY, krAirport, moveKap, parkUrl, parseParking } from './parking.js';
 import { busUrl, parseBuses, findBuses, busByNo } from './airbus.js';
 import { MTR_STATIONS, mtrUrl, parseNextTrain } from './hktransit.js';
@@ -1577,6 +1577,17 @@ async function askImage(f){
     return { mime:f.type || 'image/jpeg', data:u.slice(u.indexOf(',') + 1) };
   }
 }
+// 키 파일에서 키를 꺼내 저장 (v0.97.3): 파일은 이 폰 안에서만 읽고 보내지 않음. 큰 파일은 키 파일이 아니라서 읽지 않음
+async function askKeyFromFile(f, slot){
+  const vx = slot === 'v';
+  if(f.size > KEY_FILE_MAX){ toast('키 파일이 아닌 것 같아요. 서비스 계정 JSON이나 키를 적은 텍스트 파일을 골라 주세요.'); return; }
+  let text = ''; try{ text = await f.text(); }catch(e){ toast('파일을 읽지 못했어요. 다시 골라 주세요.'); return; }
+  const k = keyFromFile(text, vx);
+  if(!k){ toast(String(text).trim()[0] === '{' ? '서비스 계정 JSON이 아니에요. 구글 클라우드에서 받은 키 파일을 골라 주세요.' : '파일에서 키를 찾지 못했어요. 키만 적힌 파일을 골라 주세요.'); return; }
+  try{ localStorage.setItem(vx ? ASK_VKEY : ASK_KEY, k); localStorage.setItem(ASK_USE, vx ? 'v' : 'g'); }catch(e){ toast('이 폰에 저장하지 못했어요.'); return; }
+  vToken = null; if(state.sh.ask) state.sh.ask.res = null; toast(vx ? '버텍스 키를 저장했어요. 이제 사진을 고르면 바로 답해요.' : '키를 저장했어요.'); render();
+  if(askPhoto) askNow();
+}
 // 버텍스 서비스 계정 → 1시간짜리 출입증. 폰 안에서 서명해 구글에서 바로 받음 (askai.js 개발자 본인용, 받은 값은 메모리에만)
 let vToken = null;
 async function vertexToken(sa){
@@ -1929,6 +1940,7 @@ function onChange(e){
     return;
   }
   else if(t.dataset.flight){ s.flight = Object.assign({ ap:'', arr:'', dep:'' }, s.flight, { [t.dataset.flight]:t.value }); }
+  else if(t.dataset.askkeyfile){ const f = t.files && t.files[0], slot = t.dataset.askkeyfile; t.value = ''; if(f) askKeyFromFile(f, slot); return; }   // 키 파일 (이 폰 안에서만 읽음)
   else if(t.dataset.askphoto != null){ const f = t.files && t.files[0]; t.value = ''; if(f){ setAskPhoto(f); s.sh.ask.res = null; render(); askNow(); } return; }
   else if(t.dataset.asknote != null){ s.askNote = t.value.trim().slice(0, 200); }
   else if(t.dataset.bkimport != null){ const f = t.files && t.files[0]; t.value = ''; if(f) readBackupFile(f); return; }

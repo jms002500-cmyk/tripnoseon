@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as D from '../js/data.js';
 import { clone } from '../js/logic.js';
-import { geminiError, freeKeyBlocked, ASK_KEY, ASK_VKEY, ASK_USE } from '../js/askai.js';
+import { geminiError, freeKeyBlocked, keyFromFile, askKeyInfo, ASK_KEY, ASK_VKEY, ASK_USE } from '../js/askai.js';
 
 const mem = init => { const m = new Map(Object.entries(init || {})); return { getItem:k => m.has(k) ? m.get(k) : null, setItem:(k, v) => m.set(k, String(v)), removeItem:k => m.delete(k) }; };
 const sheet = async (region, store, tab) => {
@@ -71,4 +71,23 @@ test('AI 묻기 (v0.97.2): 키가 있으면 이 화면에서 바로 답한다고
   assert.ok(pos(v, '무슨 사진인가요?') < pos(v, 'askkeybox'), '키가 있으면 키 칸은 아래로');
   const tk = await sheet('tokyo', {});
   assert.ok(tk.includes('claude.ai/new') && tk.includes('chatgpt.com') && tk.includes('내 폰의 AI 앱'), '도쿄는 그대로');
+});
+
+test('키 파일 (v0.97.3): 서비스 계정 JSON 파일은 통째로, 텍스트 파일은 키 한 줄, 설명이 섞여도 키만, 못 찾으면 빈 글자', () => {
+  const sa = JSON.stringify({ type:'service_account', project_id:'fake-proj', client_email:'bot@fake-proj.iam.gserviceaccount.com', private_key:'-----BEGIN PRIVATE KEY-----\nZmFrZQ==\n-----END PRIVATE KEY-----\n' }, null, 2);
+  const got = keyFromFile('\uFEFF' + sa + '\n', true); assert.equal(got, sa); assert.equal(askKeyInfo(got, true).kind, 'sa');
+  assert.equal(keyFromFile(sa, false), '', '구글 무료 키 칸에는 JSON을 받지 않음');
+  assert.equal(keyFromFile('{"type":"other"}', true), '');
+  assert.equal(keyFromFile('AQ.fake-vertex-key-0123456789abcdef\r\n', true), 'AQ.fake-vertex-key-0123456789abcdef');
+  assert.equal(keyFromFile('버텍스 키:\nAQ.fake-vertex-key-0123456789abcdef\n2026-12-18 만듦', true), 'AQ.fake-vertex-key-0123456789abcdef');
+  assert.equal(keyFromFile('key = "AQ.fake-vertex-key-0123456789abcdef"', true), 'AQ.fake-vertex-key-0123456789abcdef');
+  assert.equal(keyFromFile('그냥 메모 파일이에요\n키는 없어요', true), '');
+  assert.equal(keyFromFile('', true), '');
+});
+
+test('키 파일 고르기 버튼: 버텍스 칸에 있고, 파일은 폰 안에서만 읽는다고 알림', async () => {
+  const h = await sheet('hksz', {});
+  assert.ok(h.includes('data-askkeyfile="v"') && h.includes('키 파일 고르기'));
+  assert.match(h, /이 폰 안에서만 읽고 어디에도 보내지 않아요/);
+  assert.ok(pos(h, 'data-askkeyfile="v"') < pos(h, 'id="askvkey"'), '파일 고르기가 붙여 넣기보다 먼저');
 });

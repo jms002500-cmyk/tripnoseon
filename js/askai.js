@@ -118,6 +118,18 @@ export function askKeyInfo(raw, vertex){
   }
   return t[0] === '{' || /\s/.test(t) ? null : { kind:vertex ? 'express' : 'gemini', key:t };
 }
+// 키 파일에서 키 꺼내기 (v0.97.3, 2026-12-18 사용자 요청: 텍스트 파일로 넣게). 파일은 이 폰 안에서만 읽고 어디에도 보내지 않음.
+//   서비스 계정 JSON 파일이면 글 전체, 텍스트 파일이면 한 줄짜리 키(설명 글이 같이 있으면 키처럼 생긴 낱말 하나)를 꺼냄. 못 찾으면 ''
+export const KEY_FILE_MAX = 64 * 1024;
+export function keyFromFile(text, vertex){
+  const t = String(text || '').replace(/^\uFEFF/, '').trim(); if(!t) return '';
+  if(t[0] === '{') return vertex && askKeyInfo(t, true) ? t : '';
+  const lines = t.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  if(lines.length === 1 && askKeyInfo(lines[0], vertex)) return lines[0];
+  const words = t.split(/[\s"'`,:;=<>()\[\]]+/).filter(w => /^[A-Za-z0-9._\-]{20,}$/.test(w));
+  const pick = words.find(w => /^(AQ\.|AIza)/.test(w)) || (words.length === 1 ? words[0] : '');
+  return pick && askKeyInfo(pick, vertex) ? pick : '';
+}
 // 저장된 두 키와 지금 쓸 쪽. 예전 판은 칸이 하나여서 서비스 계정 JSON이 구글 칸에 있을 수 있어 버텍스 칸으로 옮김. 둘 다 있으면 기본은 구글(버텍스는 요금이 날 수 있어서)
 export function askKeys(store){
   const get = k => { try{ return store.getItem(k) || ''; }catch(e){ return ''; } };
