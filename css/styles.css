@@ -909,3 +909,6 @@ details.box[open]>summary{margin-bottom:8px}
 /* v0.87: 작은 누름 칸 */
 .chk{min-height:36px}
 .gsdone summary{min-height:36px; padding-block:8px; margin:0}
+/* 메뉴판 읽기 키 넣기 (v0.97.1): 누르는 것은 모두 --tap 이상 */
+.askkeybox input, .askkeybox button, .askkeybox .chip{min-height:var(--tap)}
+.askkeybox .asksteps a.link{display:inline-flex; align-items:center; min-height:var(--tap)}

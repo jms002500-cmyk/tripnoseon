@@ -100,6 +100,11 @@ export function askPrompt(s, kind, note){
 // 모델은 Flash-Lite(무료 등급·안정판): 같은 메뉴판 시험(2026-11-07)에서 3.5 Flash-Lite 6초, 3.6 Flash 33초, 3.8 Flash는 2분 넘게 걸려 식당에서 쓸 수 있는 것으로 고름
 export const ASK_KEY = 'tripnoseon-askkey', ASK_VKEY = 'tripnoseon-askkey-vertex', ASK_USE = 'tripnoseon-askuse', ASK_LAST = 'tripnoseon-asklast';
 export const ASK_KEY_PAGE = 'https://aistudio.google.com/apikey';
+// 버텍스 키 만드는 곳: 구글 클라우드 콘솔 '사용자 인증 정보'(API 키를 서비스 계정에 묶거나 서비스 계정 JSON 키). 주소만 열고 아무것도 보내지 않음
+export const VERTEX_KEY_PAGE = 'https://console.cloud.google.com/apis/credentials';
+// 구글 무료 키(Gemini API)를 쓸 수 있는 지역 목록에 홍콩·중국 본토·마카오가 없고, 구글은 목록 밖이면 버텍스(구글 클라우드)를 쓰라고 안내함
+//   (aistudio.google.com/docs/available-regions 확인 2026-12-18). 그래서 홍콩·선전 여행은 버텍스 키를 먼저 보여 줌
+export const freeKeyBlocked = region => region === 'hksz';
 export const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
 // 키 칸이 둘이고 칸이 곧 경로: 구글 칸은 구글 일반 주소로만, 버텍스 칸은 버텍스로만 물음. 앞글자로 추측하지 않음(새 AI 스튜디오 키도 AQ.로 시작).
 // 버텍스 칸은 서비스 계정 JSON이나 버텍스 키. 값은 그 폰 localStorage에만 두고 코드·저장소·공유·백업에 넣지 않음. 위치는 global이어야 새 Flash 모델이 열림(2026-11-07 직접 확인).
@@ -275,6 +280,7 @@ export function geminiError(status, j){
   const m = String((j && j.error && j.error.message) || '');
   if(status === 429) return '무료 사용량을 다 썼어요. 잠시 뒤 다시 하거나 아래 AI 앱으로 보내기를 써 주세요.';
   if(status === 400 && /api key|api_key/i.test(m) || status === 401 || status === 403) return '키가 맞지 않아요. 키를 다시 넣어 주세요.';
+  if(status === 400 && /location is not supported/i.test(m)) return '지금 있는 곳에서는 구글 무료 키를 쓸 수 없어요(홍콩·중국 등). 버텍스 키를 넣어 주세요.';
   if(status === 400) return '이 사진을 읽지 못했어요. 다시 찍어 주세요.';
   if(status >= 500) return '구글 쪽이 잠시 바빠요. 조금 뒤 다시 해 주세요.';
   return '답을 받지 못했어요. 아래 AI 앱으로 보내기를 써 주세요.';

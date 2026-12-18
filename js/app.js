@@ -1323,6 +1323,7 @@ function act(a, v){
     case 'askresult': clipText((s.sh.ask.res || {}).text || '').then(ok => toast(ok ? '답을 복사했어요.' : '복사가 안 됐어요.')); return;
     case 'askkeysave': { const vx = v === 'v', k = (document.getElementById(vx ? 'askvkey' : 'askkey') || {}).value || ''; if(!askKeyInfo(k, vx)){ toast(!k.trim() ? '키를 붙여 넣어 주세요.' : !vx && k.trim()[0] === '{' ? '이 키는 버텍스 칸에 넣어 주세요.' : '키 모양이 맞지 않아요. 다시 복사해 주세요.'); return; } try{ localStorage.setItem(vx ? ASK_VKEY : ASK_KEY, k.trim()); localStorage.setItem(ASK_USE, vx ? 'v' : 'g'); }catch(e){} s.sh.ask.res = null; toast('저장했어요. 이제 사진을 고르면 바로 답이 나와요.'); render(); if(askPhoto) askNow(); return; }
     case 'askkeydel': try{ localStorage.removeItem(v === 'v' ? ASK_VKEY : ASK_KEY); }catch(e){} s.sh.ask.res = null; toast('이 폰에서 키를 지웠어요.'); render(); return;
+    case 'askkeytab': s.sh.askKeyTab = v; render(); return;   // 넣을 키 고르기 (화면에서만)
     case 'askkeyuse': try{ localStorage.setItem(ASK_USE, v); }catch(e){} s.sh.ask.res = null; render(); if(askPhoto) askNow(); return;
     case 'askcopy': clipText(askPrompt(s, s.sh.ask.kind, s.askNote)).then(ok => toast(ok ? '부탁 문장을 복사했어요. AI 입력칸에 붙여 넣으세요.' : '복사가 안 됐어요. 문장을 길게 눌러 복사해 주세요.')); return;
     case 'asksend': sendAsk(); return;
