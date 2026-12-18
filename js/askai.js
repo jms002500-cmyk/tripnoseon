@@ -321,6 +321,9 @@ export const AI_SITES = [
   { key:'chatgpt', label:'ChatGPT', url:'https://chatgpt.com/' },
   { key:'claude', label:'Claude', url:'https://claude.ai/new' }
 ];
+// 여행지에서 열 AI 앱 (v0.97.2): Claude·ChatGPT는 홍콩·중국 본토·마카오가 지원 지역이 아니고(각 회사 지원 국가 목록, 2026-12-17 확인),
+//   제미나이 웹은 홍콩·마카오만 됨(중국 본토는 회사·학교 계정만). 그래서 홍콩·선전 여행에서는 제미나이만 '홍콩에서만'으로 보여 줌
+export const aiSitesFor = region => region === 'hksz' ? AI_SITES.filter(x => x.key === 'gemini').map(x => ({ ...x, label:`${x.label} (홍콩에서만)` })) : AI_SITES;
 
 /* ---------- 장소 담기: AI에게 추천 받아 담기 ----------
    여행 정보로 추천 부탁 문장을 만들어 사용자의 AI 앱으로 넘기고(앱은 AI를 부르지 않음),

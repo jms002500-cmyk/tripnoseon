@@ -28,7 +28,7 @@ import { mapSVG, mainMapSVG, MAIN_MAP_KM } from './map.js';
 import { pairSelect, pairDefaults, pairResult } from './pairtime.js';
 import { REQS, SAYS, ASKS, REPLIES, talkOf, talkWords } from './asktalk.js';
 import { nearbyOf, googleNearUrl, amapNearUrl, nearDirUrl, amapDirUrl, WALK_KM } from './nearby.js';
-import { ASK_KINDS, askKindOf, askGroups, askOrder, askRecItem, askTalkCurs, askCount, askLastList, askPrompt, receiptLine, askKeys, AI_SITES, ASK_KEY_PAGE, VERTEX_KEY_PAGE, freeKeyBlocked, QUICK_TRANSLATE, quickHref, quickNote, planPrompt, aiToPick } from './askai.js';
+import { ASK_KINDS, askKindOf, askGroups, askOrder, askRecItem, askTalkCurs, askCount, askLastList, askPrompt, receiptLine, askKeys, AI_SITES, aiSitesFor, ASK_KEY_PAGE, VERTEX_KEY_PAGE, freeKeyBlocked, QUICK_TRANSLATE, quickHref, quickNote, planPrompt, aiToPick } from './askai.js';
 import { FLIGHT_WAYS, effFlight, depAp, AIRPORTS, AFTER_LANDING, airportOf, toMin, koTime, minText as fminText, hrText, flightLinks, normFno, APT_LIST, aptLabel, beforeFlight, CHECKIN_BEFORE, retAp, retAirport, departTimes } from './flight.js';
 const nightTag = m => m >= 1440 ? '(다음 날 새벽)' : '';   // 밤 비행기(flight.js depMin)
 import { bookingRows, flightDir, PLACE_KINDS, bookingSpendOf, fnoKey } from './bookings.js';
@@ -289,7 +289,7 @@ function askAnswer(s, hasKey, k){
 }
 // 키 넣기 (v0.97.1, 2026-12-18 사용자 요청: 메뉴판 읽기 키를 버텍스로도 넣게): 구글 무료 키와 버텍스 키를 같은 높이에서 고름.
 //   홍콩·선전 여행은 구글 무료 키를 쓸 수 있는 지역이 아니라서(askai.js freeKeyBlocked) 버텍스를 먼저 보여 줌. 고른 칸은 화면에서만(s.sh.askKeyTab)
-function askKeyBox(ks, blocked, tab0){
+function askKeyBox(ks, blocked, tab0, top){
   const kept = (slot, name) => `<p class="fine">${name} 저장됨</p><div><button type="button" class="ghost small" data-act="askkeydel" data-v="${slot}">${name} 지우기</button></div>`;
   const gForm = `<p class="fine">구글 계정으로 무료 키를 만들어 한 번만 넣으면, 사진을 찍거나 저장된 사진을 고르기만 해도 이 화면에 답이 나와요. 카드 등록은 하지 마세요. 등록하지 않으면 요금이 나오지 않아요.</p>
       <ol class="fine asksteps"><li><a class="link" href="${ASK_KEY_PAGE}" target="_blank" rel="noopener">구글 AI 스튜디오 열기 ↗</a></li><li>Create API key를 눌러 키를 복사</li><li>아래 칸에 붙여 넣고 저장</li></ol>
@@ -308,7 +308,7 @@ function askKeyBox(ks, blocked, tab0){
     add = x === 'v' && blocked ? vForm : `<details class="more"><summary>${name[x]}도 넣기 (선택)</summary>${form(x)}</details>`; }
   return `<details class="more askkeybox"${blocked && ks.use !== 'v' ? ' open' : ''}><summary>✨ ${ks.use ? `앱 안에서 바로 받기 켜짐 · ${name[ks.use]}` : '사진만 고르면 앱 안에서 바로 답 받기 (구글 무료 키나 버텍스 키를 한 번 넣기)'}</summary>
     ${ks.use ? `<p class="fine">사진을 고르면 공유 창 없이 이 화면에 바로 답이 나와요.${ks.use === 'v' ? ' 버텍스로 물어요. 쓴 만큼 크레딧이 줄어요.' : ''}</p>` : ''}
-    ${blocked && ks.use !== 'v' ? '<p class="warnline">홍콩·중국 본토는 구글 무료 키를 쓸 수 있는 지역 목록에 없어요. 구글은 그럴 때 버텍스(구글 클라우드)를 쓰라고 안내해요. 이 여행에서는 버텍스 키를 넣어 주세요.</p>' : ''}
+    ${blocked && ks.use !== 'v' && !top ? '<p class="warnline">홍콩·중국 본토는 구글 무료 키를 쓸 수 있는 지역 목록에 없어요. 구글은 그럴 때 버텍스(구글 클라우드)를 쓰라고 안내해요. 이 여행에서는 버텍스 키를 넣어 주세요.</p>' : ''}
     ${ks.g && ks.v ? `<div class="chips">${chip('askkeyuse', 'v', '버텍스로 묻기', ks.use === 'v')}${chip('askkeyuse', 'g', '구글 무료 키로 묻기', ks.use === 'g')}</div>` : ''}
     ${ks.v ? kept('v', '버텍스 키') : ''}${ks.g ? kept('g', '구글 무료 키') : ''}
     ${add}
@@ -410,12 +410,16 @@ export function NEARSHEET(s){
 }
 export function ASKSHEET(s, photo){
   let ks = { g:'', v:'', use:'' }; try{ ks = askKeys(localStorage); }catch(e){}
-  const hasKey = !!ks.use;
+  const hasKey = !!ks.use, blocked = freeKeyBlocked(REGION.key), keyName = ks.use === 'v' ? '버텍스 키' : '구글 무료 키';
   const k = askKindOf(s.sh.ask && s.sh.ask.kind), res = s.sh.ask && s.sh.ask.res, restored = !photo && !!(res && res.restored);
+  // 키가 있으면 사진을 고르는 즉시 이 화면에서 답함(AI 앱으로 가지 않음). 홍콩·선전에서 키가 없으면 키 칸을 맨 위로 (v0.97.2)
+  const keyTop = blocked && !hasKey, keyBox = askKeyBox(ks, blocked, (s.sh || {}).askKeyTab, keyTop);
   return `<div class="mapsheet sheet" role="dialog" aria-label="AI에게 묻기">
     <div class="mshead"><b>📷 AI에게 묻기</b><button type="button" class="ghost small" data-act="askclose">닫기</button></div>
     <div class="shbody">
-      <p class="pnote">사진을 찍거나 저장된 사진을 고르면 상황에 맞는 부탁 문장을 붙여 <b>내 폰의 AI 앱</b>(제미나이·ChatGPT·Claude 등)으로 넘겨요. 무료 계정이어도 돼요.</p>
+      ${hasKey ? `<p class="pnote">사진을 찍거나 고르면 넣어 둔 <b>${keyName}</b>로 이 화면에서 바로 답해요. 다른 AI 앱(Claude·ChatGPT 등)으로 넘어가지 않아요.</p>`
+        : blocked ? `<p class="warnline">홍콩·중국에서는 Claude·ChatGPT도, 구글 무료 키도 쓸 수 없어요(각 회사 지원 지역 밖). 아래에 버텍스 키를 한 번 넣어 두면 AI 앱으로 넘어가지 않고 이 화면에서 바로 답해요.</p>${keyBox}`
+        : '<p class="pnote">사진을 찍거나 저장된 사진을 고르면 상황에 맞는 부탁 문장을 붙여 <b>내 폰의 AI 앱</b>(제미나이·ChatGPT·Claude 등)으로 넘겨요. 무료 계정이어도 돼요.</p>'}
       <div class="quicktr"><p class="fine">⚡ <b>간판·표지판처럼 한 단어만 빨리 볼 때</b>는 카메라를 비추면 바로 바뀌는 번역 앱이 더 빨라요. 메뉴판처럼 설명이 필요하면 아래 AI에게 물어보세요.</p>
         <div class="chips">${QUICK_TRANSLATE.map(x => `<a class="chip" href="${esc(quickHref(x, globalThis.navigator && navigator.userAgent))}" target="_blank" rel="noopener">${esc(x.label)} ↗</a>`).join('')}</div>
         <p class="fine">${QUICK_TRANSLATE.map(x => esc(x.tip)).join(' ')} ${esc(quickNote(globalThis.navigator && navigator.userAgent))}</p></div>
@@ -424,7 +428,7 @@ export function ASKSHEET(s, photo){
       ${photo || restored ? `${photo ? `<figure class="askphoto"><img src="${photo.url}" alt="고른 사진"><figcaption><button type="button" class="link" data-act="askclear">다른 사진 고르기</button></figcaption></figure>` : '<p class="fine">저장해 둔 메뉴판이에요. <button type="button" class="link" data-act="askclear">다른 사진 고르기</button></p>'}
       ${askAnswer(s, hasKey, k)}
       ${restored ? '' : `      <button type="button" class="${hasKey ? 'ghost' : 'primary'}" data-act="asksend">${k.icon} AI 앱으로 보내기</button>
-      <p class="fine">사진 위에 부탁 문장을 넣은 그림 한 장으로 보내요. 앱 목록에서 쓰는 AI를 고르고 전송만 누르세요. 답이 엉뚱하면 입력칸을 꾹 눌러 붙여 넣으세요(문장은 복사돼 있어요).</p>`}`
+      <p class="fine">사진 위에 부탁 문장을 넣은 그림 한 장으로 보내요. 앱 목록에서 쓰는 AI를 고르고 전송만 누르세요. 답이 엉뚱하면 입력칸을 꾹 눌러 붙여 넣으세요(문장은 복사돼 있어요).${blocked ? ' 홍콩·중국에서는 Claude·ChatGPT를 쓸 수 없어요. 앱 목록에서 고른다면 제미나이(홍콩에서만)를 고르세요.' : ''}</p>`}`
       : `<div class="askpick">
         <label class="primary filebtn">📷 사진 찍기<input type="file" accept="image/*" capture="environment" data-askphoto hidden></label>
         <label class="ghost filebtn">🖼️ 저장된 사진 고르기<input type="file" accept="image/*" data-askphoto hidden></label>
@@ -433,10 +437,10 @@ export function ASKSHEET(s, photo){
       <details class="more"><summary>보낼 부탁 문장 보기</summary><pre class="askprompt">${esc(askPrompt(s, k.key, s.askNote))}</pre>
         <div><button type="button" class="ghost small" data-act="askcopy">문장만 복사</button></div></details>
       ${askTalk(s, hasKey)}
-      ${askKeyBox(ks, freeKeyBlocked(REGION.key), (s.sh || {}).askKeyTab)}
+      ${keyTop ? '' : keyBox}
       <details class="more"><summary>보내기가 안 될 때</summary>
         <p class="fine">'문장만 복사'를 누른 뒤 아래에서 AI를 열고, 사진은 AI 화면에서 직접 붙여 주세요.</p>
-        <div class="chips">${AI_SITES.map(x => `<a class="chip" href="${x.url}" target="_blank" rel="noopener">${x.label} 열기 ↗</a>`).join('')}</div>
+        <div class="chips">${aiSitesFor(REGION.key).map(x => `<a class="chip" href="${x.url}" target="_blank" rel="noopener">${x.label} 열기 ↗</a>`).join('')}</div>
       </details>
       <p class="fine">보내는 것은 고른 사진과 이 문장뿐이에요. 보관함·여권·위치는 보내지 않아요. AI 답은 틀릴 수 있으니 알레르기·약은 직원·약사에게 한 번 더 확인하세요.</p>
     </div></div>`;

@@ -24,7 +24,7 @@ test('키가 없을 때 홍콩·선전: 버텍스 칸이 바로 보이고 먼저
   const h = await sheet('hksz', {});
   assert.ok(h.includes('id="askvkey"') && !h.includes('id="askkey"'), '처음 칸은 버텍스');
   assert.ok(pos(h, 'data-act="askkeytab" data-v="v"') < pos(h, 'data-act="askkeytab" data-v="g"'), '버텍스 칩이 먼저');
-  assert.match(h, /홍콩·중국 본토는 구글 무료 키를 쓸 수 있는 지역 목록에 없어요/);
+  assert.match(h, /Claude·ChatGPT도, 구글 무료 키도 쓸 수 없어요/); assert.ok(!h.includes('홍콩·중국 본토는 구글 무료 키를'), '빨간 안내는 한 번만');
   assert.ok(!h.includes('버텍스 키가 있으면'), '예전처럼 한 번 더 접지 않음');
   assert.ok(h.includes('console.cloud.google.com/apis/credentials'));
   const g = await sheet('hksz', {}, 'g'); assert.ok(g.includes('id="askkey"') && !g.includes('id="askvkey"'), '칩으로 구글 무료 키 칸으로 바꿈');
@@ -58,4 +58,17 @@ test('출발 전 할 일: 홍콩·선전은 버텍스 키를 넣으라고 안내
     const card = JSON.stringify(prepTasks(s));
     assert.ok(/버텍스 키를 한 번 넣어 두세요/.test(card), card.slice(0, 200));
   } finally { await D.loadRegion('tokyo'); }
+});
+
+test('AI 묻기 (v0.97.2): 키가 있으면 이 화면에서 바로 답한다고, 홍콩·선전은 Claude·ChatGPT로 안 보냄', async () => {
+  const none = await sheet('hksz', {});
+  assert.match(none, /홍콩·중국에서는 Claude·ChatGPT도, 구글 무료 키도 쓸 수 없어요/);
+  assert.ok(pos(none, 'id="askvkey"') < pos(none, '무슨 사진인가요?'), '키가 없으면 버텍스 칸이 사진 고르기보다 위');
+  assert.ok(!none.includes('claude.ai/new') && !none.includes('chatgpt.com'), 'Claude·ChatGPT 열기 링크 없음');
+  assert.ok(none.includes('제미나이 (홍콩에서만) 열기'));
+  const v = await sheet('hksz', { [ASK_VKEY]:'AQ.fake-vertex-key-for-test' });
+  assert.match(v, /넣어 둔 <b>버텍스 키<\/b>로 이 화면에서 바로 답해요/);
+  assert.ok(pos(v, '무슨 사진인가요?') < pos(v, 'askkeybox'), '키가 있으면 키 칸은 아래로');
+  const tk = await sheet('tokyo', {});
+  assert.ok(tk.includes('claude.ai/new') && tk.includes('chatgpt.com') && tk.includes('내 폰의 AI 앱'), '도쿄는 그대로');
 });
